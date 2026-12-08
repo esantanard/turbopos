@@ -1,0 +1,53 @@
+# Dependencias
+node_modules/
+jspm_packages/
+web_modules/
+
+# Logs
+logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+lerna-debug.log*
+.pnpm-debug.log*
+
+# Variables de entorno y secretos
+.env
+.env.*
+!.env.example
+
+# Archivos de compilación y distribución
+dist/
+build/
+out/
+.next/
+.nuxt/
+.output/
+
+# Caché y cobertura de pruebas
+.npm
+.eslintcache
+.stylelintcache
+.parcel-cache/
+.cache/
+coverage/
+*.lcov
+.nyc_output
+
+# Datos de ejecución y procesos
+pids
+*.pid
+*.seed
+*.pid.lock
+
+# Reportes de diagnóstico
+report.[0-9]*.[0-9]*.[0-9]*.[0-9]*.json
+
+# Editores y Sistema Operativo
+.vscode/
+.idea/
+*.swp
+*.swo
+.DS_Store
+Thumbs.db
