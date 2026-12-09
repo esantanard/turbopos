@@ -8,7 +8,9 @@ CREATE TABLE users (
     name VARCHAR(255) NOT NULL,
     email VARCHAR(60) UNIQUE NOT NULL,
     password VARCHAR(60) NOT NULL,
-    email_verify_at TIMESTAMP DEFAULT NULL,
+    email_verification_token CHAR(64) NOT NULL,
+    token_expiration_at TIMESTAMP NULL DEFAULT NULL,
+    email_verify_at TIMESTAMP NULL,
     registration_date TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 
