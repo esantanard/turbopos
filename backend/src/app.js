@@ -1,12 +1,18 @@
 import express from "express";
-import { pool } from "./db.js";
+import cookieParser from "cookie-parser";
 import { config } from "./config.js";
 import usersRoutes from "./routes/users.routes.js";
+import authRoutes from "./routes/auth.routes.js"
+import limiter from "./middlewares/limiter.js";
 
-const app = express();
 const PORT = config.port || 3000;
+const app = express();
 
 const startTime = Date.now();
+
+app.use(express.json());
+app.use(cookieParser());
+app.use(limiter);
 
 app.get('/health', (req, res) => {
     const upTimeSeconds = Math.floor((Date.now() - startTime) / 1000)
@@ -19,10 +25,8 @@ app.get('/health', (req, res) => {
     );
 })
 
-app.use(express.json());
-
-app.use(usersRoutes);
-
+app.use("/api/v1", usersRoutes);
+app.use("/api/v1", authRoutes);
 
 app.listen(PORT, () => {
     console.log(`Servidor corriendo en http://localhost:${PORT}`);

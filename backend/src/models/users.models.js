@@ -1,7 +1,7 @@
 import { pool } from "../db.js";
 import crypto from "node:crypto"
 import { hash } from "bcrypt";
-import EmailVerification from "../services/email-verification.services.js";
+import EmailService from "../services/email.services.js";
 
 export default class UserModel {
     static findUsers = async () => {
@@ -10,7 +10,7 @@ export default class UserModel {
     }
 
     static findUserByEmail = async ({ email }) => {
-        const [rows] = await pool.query('SELECT public_id, name, email FROM users WHERE email = ?', [email]);
+        const [rows] = await pool.execute('SELECT public_id, name, email FROM users WHERE email = ?', [email]);
         return rows[0];
     }
 
@@ -21,16 +21,16 @@ export default class UserModel {
         const tokenHash = crypto.createHash('sha256').update(verificationToken).digest('hex'); //Este es el que se guarda en la BD
         const tokenExpirationAt = new Date(Date.now() + 5 * 60 * 1000);
 
-        await pool.query('INSERT INTO users (name, public_id, email, password, email_verification_token, token_expiration_at) VALUES (?, ?, ?, ?, ?, ?)', [name, public_id, email, hashedPassword, tokenHash, tokenExpirationAt]);
+        await pool.execute('INSERT INTO users (name, public_id, email, password, email_verification_token, token_expiration_at) VALUES (?, ?, ?, ?, ?, ?)', [name, public_id, email, hashedPassword, tokenHash, tokenExpirationAt]);
 
-        await EmailVerification.sendVerificationEmail(email, verificationToken);
+        await EmailService.sendVerificationEmail(email, verificationToken);
 
         return { public_id }
     }
 
     static updateUserModel = async ({ public_id, name, email, password }) => {
 
-        const [result] = await pool.query(`UPDATE users
+        const [result] = await pool.execute(`UPDATE users
             SET name = IFNULL(?, name),
                 email = IFNULL(?, email),
                 password = IFNULL(?, password)
@@ -40,18 +40,25 @@ export default class UserModel {
         }
     }
 
+    static findUserForLogin = async (email) => {
+        const [result] = await pool.execute("SELECT public_id, name, email, password FROM users WHERE email = ?", [email]);
+
+        return result[0] ?? null;
+    }
+
+    static findUserByPublicId = async (public_id) => {
+        const [rows] = await pool.execute('SELECT public_id, name, email FROM users WHERE public_id = ?', [public_id]);
+        return rows[0] ?? null;
+    }
+
     static findValidToken = async (tokenHash) => {
-        const [rows] = await pool.query('SELECT * FROM users WHERE email_verification_token = ? AND token_expiration_at > ?', [tokenHash, new Date()]);
+        const [rows] = await pool.execute('SELECT * FROM users WHERE email_verification_token = ? AND token_expiration_at > ?', [tokenHash, new Date()]);
         return rows[0];
     }
 
     static verifyUser = async (userId) => {
-        const [result] = await pool.query('UPDATE users SET email_verify_at = NOW(), email_verification_token = NULL, token_expiration_at = NULL WHERE id = ?', [userId]);
+        const [result] = await pool.execute('UPDATE users SET email_verify_at = NOW(), email_verification_token = NULL, token_expiration_at = NULL WHERE id = ?', [userId]);
 
         return result.affectedRows > 0 //true or false
     }
-
-
-
-
 }

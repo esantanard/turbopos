@@ -5,7 +5,7 @@ USE pos_db;
 CREATE TABLE users (
     id INT AUTO_INCREMENT PRIMARY KEY,
     public_id VARCHAR(36) UNIQUE NOT NULL,
-    name VARCHAR(255) NOT NULL,
+    name VARCHAR(150) NOT NULL,
     email VARCHAR(60) UNIQUE NOT NULL,
     password VARCHAR(60) NOT NULL,
     email_verification_token CHAR(64) NOT NULL,
