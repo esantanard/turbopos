@@ -168,5 +168,3 @@ GET http://localhost:1234/api/v1/auth/recover?token=TOKEN_DE_RECUPERACION
 
 - **Estado**: En desarrollo activo. El backend cuenta con registro, verificación de correo, recuperación y restablecimiento de contraseña, inicio/cierre de sesión con JWT, consulta de sesión (`/auth/me`), CRUD de usuarios y rate limiting. El frontend implementa el sistema de diseño `HidraMax POS`, tema claro/oscuro, el flujo completo de autenticación y recuperación conectado al backend y la interfaz del POS protegida en `/admin`; queda pendiente la persistencia de ventas y catálogo en base de datos.
 - **Licencia**: `ISC` (según `package.json`).
-
-Hola
