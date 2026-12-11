@@ -14,13 +14,13 @@ export default class EmailService {
         });
     }
     static async sendRecoverAccess(email, token) {
-        const recoverUrl = `${process.env.FRONTEND_URL}/auth/recover?token=${token}`;
+        const recoverUrl = `${process.env.FRONTEND_URL}/auth/reset-password?token=${token}`;
 
         await sendEmail({
             to: email, // list of recipients
             subject: "Recupera tu acceso", // subject line
             html: `<h1>Bienvenido a TurboPos</h1>
-                <p>Haz click en el siguiente enlace para reestablecer tu contraseña: <a href="${recoverUrl}">Verificar correo</a></p>
+                <p>Haz click en el siguiente enlace para reestablecer tu contraseña: <a href="${recoverUrl}">Restablecer contraseña</a></p>
                 <p>Este enlace vencerá en los proximos 30 minutos</p>
             `, // HTML body
         });

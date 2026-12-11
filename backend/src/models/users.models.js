@@ -61,4 +61,16 @@ export default class UserModel {
 
         return result.affectedRows > 0 //true or false
     }
+
+    static saveResetToken = async (email, tokenHash, tokenExpirationAt) => {
+        const [result] = await pool.execute('UPDATE users SET email_verification_token = ?, token_expiration_at = ? WHERE email = ?', [tokenHash, tokenExpirationAt, email]);
+
+        return result.affectedRows > 0;
+    }
+
+    static resetPassword = async (userId, hashedPassword) => {
+        const [result] = await pool.execute('UPDATE users SET password = ?, email_verification_token = NULL, token_expiration_at = NULL WHERE id = ?', [hashedPassword, userId]);
+
+        return result.affectedRows > 0;
+    }
 }

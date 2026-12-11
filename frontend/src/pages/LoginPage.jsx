@@ -16,10 +16,24 @@ export default function LoginPage({ onLogin, onForgotPassword, onCreateAccount }
   const { setUser } = useAuth();
   const isAccountVerified =
     searchParams.get('verified') === 'true' || Boolean(location.state?.verified);
-  const verifiedNoticeMessage =
-    location.state?.verifiedMessage ||
-    '¡Cuenta confirmada! Tu correo electrónico ha sido verificado. Ya puedes iniciar sesión.';
-  const [showVerifiedNotice, setShowVerifiedNotice] = useState(isAccountVerified);
+  const isPasswordReset =
+    searchParams.get('reset') === 'true' || Boolean(location.state?.passwordReset);
+  const noticeConfig = isAccountVerified
+    ? {
+        icon: 'verified',
+        message:
+          location.state?.verifiedMessage ||
+          '¡Cuenta confirmada! Tu correo electrónico ha sido verificado. Ya puedes iniciar sesión.',
+      }
+    : isPasswordReset
+      ? {
+          icon: 'check_circle',
+          message:
+            location.state?.resetMessage ||
+            '¡Contraseña restablecida! Ya puedes iniciar sesión con tu nueva contraseña.',
+        }
+      : null;
+  const [showNotice, setShowNotice] = useState(Boolean(noticeConfig));
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -45,7 +59,7 @@ export default function LoginPage({ onLogin, onForgotPassword, onCreateAccount }
     event.preventDefault();
     if (isSubmitting) return;
 
-    setShowVerifiedNotice(false);
+    setShowNotice(false);
     const trimmedEmail = email.trim();
 
     if (!trimmedEmail || !password.trim()) {
@@ -144,7 +158,7 @@ export default function LoginPage({ onLogin, onForgotPassword, onCreateAccount }
             </p>
           </div>
 
-          {showVerifiedNotice && (
+          {showNotice && noticeConfig && (
             <div
               role="status"
               className="flex items-start gap-gutter-sm px-gutter-md py-gutter-sm rounded-md bg-success-container text-on-success-container dark:bg-on-success-container dark:text-success-container font-body text-body-md"
@@ -153,9 +167,9 @@ export default function LoginPage({ onLogin, onForgotPassword, onCreateAccount }
                 className="material-symbols-outlined text-[20px] shrink-0 mt-0.5"
                 aria-hidden="true"
               >
-                verified
+                {noticeConfig.icon}
               </span>
-              <span className="flex-1">{verifiedNoticeMessage}</span>
+              <span className="flex-1">{noticeConfig.message}</span>
             </div>
           )}
 

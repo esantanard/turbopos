@@ -95,9 +95,23 @@ export default class AuthController {
         }
     }
 
+
+    static tokenHash(token) {
+        const tokenHash = crypto.createHash('sha256').update(token).digest('hex');
+        return tokenHash;
+    }
+
     static verify = async (req, res) => {
         const { token } = req.query;
-        const tokenHash = crypto.createHash('sha256').update(token).digest('hex');
+
+        if (!token || typeof token !== "string") {
+            return res.status(400).json({
+                ok: false,
+                message: "Token requerido"
+            });
+        }
+
+        const tokenHash = this.tokenHash(token);
 
         try {
             const user = await UserModel.findValidToken(tokenHash);
@@ -119,6 +133,109 @@ export default class AuthController {
             res.status(500).json({
                 message: "Ha habido un error inesperado"
             })
+        }
+    }
+
+    static verifyRecoverToken = async (req, res) => {
+        const { token } = req.query;
+
+        if (!token || typeof token !== "string") {
+            return res.status(400).json({
+                ok: false,
+                message: "Token requerido"
+            });
+        }
+
+        const tokenHash = this.tokenHash(token);
+
+        try {
+            const user = await UserModel.findValidToken(tokenHash);
+
+            if (!user) {
+                res.status(400).json({
+                    ok: false,
+                    message: "Enlace invalido o expirado"
+                })
+                return
+            }
+
+            return res.json({
+                ok: true,
+                message: "Token valido"
+            })
+        } catch (err) {
+            return res.status(500).json({
+                message: "Error desconocido"
+            });
+        }
+    }
+
+    static async sendRecoverEmail(req, res) {
+        const { email } = req.body;
+        if (!email) {
+            return res.status(400).json({ ok: false, message: "Email requerido" });
+        }
+        try {
+            const user = await UserModel.findUserByEmail({ email });
+
+            if (!user) {
+                return res.status(400).json({
+                    ok: false,
+                    message: "Email no encontrado"
+                });
+            }
+
+            await AuthService.requestPasswordReset(email);
+
+            return res.status(200).json({
+                ok: true,
+                message: "Correo enviado con exito"
+            });
+
+        } catch (err) {
+            console.log(err);
+            return res.status(500).json({
+                ok: false,
+                message: "Error inesperado"
+            });
+        }
+    }
+
+    static resetPassword = async (req, res) => {
+        const { token, password } = req.body;
+        if (!token || typeof token !== "string") {
+            return res.status(400).json({
+                ok: false,
+                message: "Token requerido"
+            });
+        }
+
+        if (!password || typeof password !== "string" || password.length < 8) {
+            return res.status(400).json({
+                ok: false,
+                message: "La contraseña debe tener al menos 8 caracteres"
+            });
+        }
+
+        try {
+            const updated = await AuthService.resetPassword(token, password);
+            if (!updated) {
+                return res.status(400).json({
+                    ok: false,
+                    message: "Enlace invalido o expirado"
+                });
+            }
+
+            return res.status(200).json({
+                ok: true,
+                message: "Contraseña reestablecida correctamente"
+            });
+        } catch (err) {
+            console.log(err);
+            return res.status(500).json({
+                ok: false,
+                message: "Error inesperado"
+            });
         }
     }
 

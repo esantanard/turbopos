@@ -1,5 +1,6 @@
 const API_BASE_URL = (import.meta.env.VITE_API_URL ?? '').replace(/\/$/, '');
 const verificationCache = new Map();
+const recoverTokenInFlight = new Map();
 
 async function postJson(path, payload, fallbackErrorMessage) {
   let response;
@@ -23,6 +24,7 @@ async function postJson(path, payload, fallbackErrorMessage) {
   if (!response.ok) {
     const error = new Error(
       data?.message ||
+        data?.error ||
         (response.status >= 500
           ? 'Error del servidor. Intenta de nuevo más tarde.'
           : fallbackErrorMessage),
@@ -131,4 +133,72 @@ export function verifyAccountRequest(token) {
   }
 
   return verificationCache.get(token);
+}
+
+/**
+ * Requests a password recovery email via POST /api/v1/auth/recover.
+ */
+export function requestPasswordResetRequest({ email }) {
+  return postJson(
+    '/api/v1/auth/recover',
+    { email },
+    'No se pudo enviar el enlace de recuperación.',
+  );
+}
+
+/**
+ * Validates a password recovery token against GET /api/v1/auth/recover.
+ */
+export function verifyRecoverTokenRequest(token) {
+  if (!recoverTokenInFlight.has(token)) {
+    const promise = (async () => {
+      let response;
+      try {
+        response = await fetch(
+          `${API_BASE_URL}/api/v1/auth/recover?token=${encodeURIComponent(token)}`,
+          {
+            method: 'GET',
+            credentials: 'include',
+          },
+        );
+      } catch {
+        throw new Error(
+          'No se pudo conectar con el servidor. Verifica que el backend esté en ejecución.',
+        );
+      }
+
+      const data = await response.json().catch(() => null);
+
+      if (!response.ok) {
+        const error = new Error(
+          data?.message ||
+            data?.error ||
+            (response.status >= 500
+              ? 'Error del servidor. Intenta de nuevo más tarde.'
+              : 'El enlace de recuperación es inválido o ha expirado.'),
+        );
+        error.status = response.status;
+        throw error;
+      }
+
+      return data;
+    })().finally(() => {
+      recoverTokenInFlight.delete(token);
+    });
+
+    recoverTokenInFlight.set(token, promise);
+  }
+
+  return recoverTokenInFlight.get(token);
+}
+
+/**
+ * Submits a new password with a recovery token to POST /api/v1/auth/reset-password.
+ */
+export function resetPasswordRequest({ token, password }) {
+  return postJson(
+    '/api/v1/auth/reset-password',
+    { token, password },
+    'No se pudo restablecer la contraseña.',
+  );
 }

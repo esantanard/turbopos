@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router';
 import ThemeToggle from '../components/ThemeToggle.jsx';
+import { requestPasswordResetRequest } from '../services/auth.service.js';
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -10,6 +11,7 @@ const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 export default function ForgotPasswordPage({ onSubmit, onBackToLogin }) {
   const [email, setEmail] = useState('');
   const [status, setStatus] = useState(null);
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   useEffect(() => {
     document.title = 'Recuperar contraseña — HidraMax POS';
@@ -20,8 +22,10 @@ export default function ForgotPasswordPage({ onSubmit, onBackToLogin }) {
     if (status) setStatus(null);
   };
 
-  const handleSubmit = (event) => {
+  const handleSubmit = async (event) => {
     event.preventDefault();
+    if (isSubmitting) return;
+
     const trimmedEmail = email.trim();
 
     if (!trimmedEmail) {
@@ -46,11 +50,25 @@ export default function ForgotPasswordPage({ onSubmit, onBackToLogin }) {
       return;
     }
 
-    setStatus({
-      type: 'success',
-      message:
-        'Si el correo está registrado, recibirás un enlace para restablecer tu contraseña.',
-    });
+    setStatus(null);
+    setIsSubmitting(true);
+    try {
+      const data = await requestPasswordResetRequest({ email: trimmedEmail });
+      setEmail('');
+      setStatus({
+        type: 'success',
+        message: data?.message
+          ? `${data.message}. Revisa tu correo electrónico para restablecer tu contraseña.`
+          : 'Correo enviado con éxito. Revisa tu correo electrónico para restablecer tu contraseña.',
+      });
+    } catch (error) {
+      setStatus({
+        type: 'error',
+        message: error.message || 'Ocurrió un error al enviar el enlace de recuperación.',
+      });
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   const handleBackToLoginClick = (event) => {
@@ -114,6 +132,7 @@ export default function ForgotPasswordPage({ onSubmit, onBackToLogin }) {
                   type="email"
                   autoComplete="email"
                   required
+                  disabled={isSubmitting}
                   value={email}
                   onChange={handleEmailChange}
                   placeholder="nombre@hidramax.mx"
@@ -139,12 +158,13 @@ export default function ForgotPasswordPage({ onSubmit, onBackToLogin }) {
             {/* Submit Button */}
             <button
               type="submit"
-              className="w-full inline-flex items-center justify-center gap-gutter-sm min-h-[44px] px-gutter-lg py-gutter-sm rounded-md bg-light-primary text-light-on-primary font-label text-label-lg transition-colors duration-state-change ease-state-change hover:bg-light-primary-container focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary focus-visible:ring-offset-2 dark:bg-dark-primary dark:text-dark-on-primary dark:hover:bg-dark-on-primary-container dark:focus-visible:ring-dark-primary dark:focus-visible:ring-offset-dark-surface-container-low active:scale-[0.98] cursor-pointer"
+              disabled={isSubmitting}
+              className="w-full inline-flex items-center justify-center gap-gutter-sm min-h-[44px] px-gutter-lg py-gutter-sm rounded-md bg-light-primary text-light-on-primary font-label text-label-lg transition-colors duration-state-change ease-state-change hover:bg-light-primary-container focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary focus-visible:ring-offset-2 dark:bg-dark-primary dark:text-dark-on-primary dark:hover:bg-dark-on-primary-container dark:focus-visible:ring-dark-primary dark:focus-visible:ring-offset-dark-surface-container-low active:scale-[0.98] cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
             >
               <span className="material-symbols-outlined text-[20px]" aria-hidden="true">
                 send
               </span>
-              <span>Enviar enlace de recuperación</span>
+              <span>{isSubmitting ? 'Enviando enlace...' : 'Enviar enlace de recuperación'}</span>
             </button>
           </form>
 
