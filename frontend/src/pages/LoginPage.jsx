@@ -4,8 +4,6 @@ import ThemeToggle from '../components/ThemeToggle.jsx';
 import { useAuth } from '../hooks/useAuth.js';
 import { loginRequest } from '../services/auth.service.js';
 
-const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-
 /**
  * Login view for HidraMax POS following the Turbo POS design system.
  */
@@ -39,6 +37,7 @@ export default function LoginPage({ onLogin, onForgotPassword, onCreateAccount }
   const [showPassword, setShowPassword] = useState(false);
   const [rememberTerminal, setRememberTerminal] = useState(true);
   const [status, setStatus] = useState(null);
+  const [fieldErrors, setFieldErrors] = useState({});
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   useEffect(() => {
@@ -48,11 +47,25 @@ export default function LoginPage({ onLogin, onForgotPassword, onCreateAccount }
   const handleEmailChange = (event) => {
     setEmail(event.target.value);
     if (status) setStatus(null);
+    if (fieldErrors.email) {
+      setFieldErrors((prev) => {
+        const next = { ...prev };
+        delete next.email;
+        return next;
+      });
+    }
   };
 
   const handlePasswordChange = (event) => {
     setPassword(event.target.value);
     if (status) setStatus(null);
+    if (fieldErrors.password) {
+      setFieldErrors((prev) => {
+        const next = { ...prev };
+        delete next.password;
+        return next;
+      });
+    }
   };
 
   const handleSubmit = async (event) => {
@@ -62,24 +75,9 @@ export default function LoginPage({ onLogin, onForgotPassword, onCreateAccount }
     setShowNotice(false);
     const trimmedEmail = email.trim();
 
-    if (!trimmedEmail || !password.trim()) {
-      setStatus({
-        type: 'error',
-        message: 'Ingresa tu correo y contraseña para continuar.',
-      });
-      return;
-    }
-
-    if (!EMAIL_PATTERN.test(trimmedEmail)) {
-      setStatus({
-        type: 'error',
-        message: 'Ingresa un correo electrónico válido.',
-      });
-      return;
-    }
-
     if (onLogin) {
       setStatus(null);
+      setFieldErrors({});
       onLogin({
         email: trimmedEmail,
         password,
@@ -89,6 +87,7 @@ export default function LoginPage({ onLogin, onForgotPassword, onCreateAccount }
     }
 
     setStatus(null);
+    setFieldErrors({});
     setIsSubmitting(true);
     try {
       const data = await loginRequest({ email: trimmedEmail, password });
@@ -100,10 +99,38 @@ export default function LoginPage({ onLogin, onForgotPassword, onCreateAccount }
           : '/admin';
       navigate(redirectTo, { replace: true });
     } catch (error) {
-      setStatus({
-        type: 'error',
-        message: error.message || 'Ocurrió un error al iniciar sesión.',
-      });
+      if (error?.errors && typeof error.errors === 'object' && !Array.isArray(error.errors)) {
+        const nextFieldErrors = {};
+        if (typeof error.errors.email === 'string' && error.errors.email) {
+          nextFieldErrors.email = error.errors.email;
+        }
+        if (typeof error.errors.password === 'string' && error.errors.password) {
+          nextFieldErrors.password = error.errors.password;
+        }
+        setFieldErrors(nextFieldErrors);
+
+        const otherMessages = Object.entries(error.errors)
+          .filter(([key, value]) => key !== 'email' && key !== 'password' && typeof value === 'string' && value)
+          .map(([, value]) => value);
+
+        if (otherMessages.length > 0) {
+          setStatus({
+            type: 'error',
+            message: otherMessages[0],
+          });
+        } else if (Object.keys(nextFieldErrors).length === 0) {
+          setStatus({
+            type: 'error',
+            message: error.message || 'Ocurrió un error al iniciar sesión.',
+          });
+        }
+      } else {
+        setFieldErrors({});
+        setStatus({
+          type: 'error',
+          message: error.message || 'Ocurrió un error al iniciar sesión.',
+        });
+      }
     } finally {
       setIsSubmitting(false);
     }
@@ -175,13 +202,20 @@ export default function LoginPage({ onLogin, onForgotPassword, onCreateAccount }
 
           <form className="flex flex-col gap-gutter-md" onSubmit={handleSubmit} noValidate>
             {/* Email */}
-            <label htmlFor="login-email" className="flex flex-col gap-gutter-xs w-full">
-              <span className="font-label text-label-lg text-light-on-surface dark:text-dark-on-surface">
+            <div className="flex flex-col gap-gutter-xs w-full">
+              <label
+                htmlFor="login-email"
+                className="font-label text-label-lg text-light-on-surface dark:text-dark-on-surface"
+              >
                 Correo electrónico
-              </span>
+              </label>
               <div className="relative flex items-center">
                 <span
-                  className="material-symbols-outlined text-[20px] text-light-outline dark:text-dark-outline absolute left-3 pointer-events-none"
+                  className={`material-symbols-outlined text-[20px] absolute left-3 pointer-events-none ${
+                    fieldErrors.email
+                      ? 'text-light-error dark:text-dark-error'
+                      : 'text-light-outline dark:text-dark-outline'
+                  }`}
                   aria-hidden="true"
                 >
                   mail
@@ -194,11 +228,32 @@ export default function LoginPage({ onLogin, onForgotPassword, onCreateAccount }
                   disabled={isSubmitting}
                   value={email}
                   onChange={handleEmailChange}
+                  aria-invalid={Boolean(fieldErrors.email)}
+                  aria-describedby={fieldErrors.email ? 'login-email-error' : undefined}
                   placeholder="nombre@hidramax.mx"
-                  className="w-full min-h-[44px] pl-10 pr-gutter-md py-gutter-sm rounded-md bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface font-body text-body-md placeholder:text-light-outline focus:border-light-primary focus:ring-2 focus:ring-light-primary/20 focus:outline-none dark:bg-dark-surface-container-lowest dark:border-dark-outline-variant dark:text-dark-on-surface dark:placeholder:text-dark-outline dark:focus:border-dark-primary dark:focus:ring-dark-primary/20"
+                  className={`w-full min-h-[44px] pl-10 pr-gutter-md py-gutter-sm rounded-md bg-light-surface-container-lowest border text-light-on-surface font-body text-body-md placeholder:text-light-outline focus:ring-2 focus:outline-none dark:bg-dark-surface-container-lowest dark:text-dark-on-surface dark:placeholder:text-dark-outline ${
+                    fieldErrors.email
+                      ? 'border-light-error focus:border-light-error focus:ring-light-error/20 dark:border-dark-error dark:focus:border-dark-error dark:focus:ring-dark-error/20'
+                      : 'border-light-outline-variant focus:border-light-primary focus:ring-light-primary/20 dark:border-dark-outline-variant dark:focus:border-dark-primary dark:focus:ring-dark-primary/20'
+                  }`}
                 />
               </div>
-            </label>
+              {fieldErrors.email && (
+                <p
+                  id="login-email-error"
+                  role="alert"
+                  className="flex items-start gap-gutter-xs font-label text-label-sm text-light-error dark:text-dark-error"
+                >
+                  <span
+                    className="material-symbols-outlined text-[16px] shrink-0"
+                    aria-hidden="true"
+                  >
+                    error
+                  </span>
+                  <span>{fieldErrors.email}</span>
+                </p>
+              )}
+            </div>
 
             {/* Password */}
             <div className="flex flex-col gap-gutter-xs w-full">
@@ -210,7 +265,11 @@ export default function LoginPage({ onLogin, onForgotPassword, onCreateAccount }
               </label>
               <div className="relative flex items-center">
                 <span
-                  className="material-symbols-outlined text-[20px] text-light-outline dark:text-dark-outline absolute left-3 pointer-events-none"
+                  className={`material-symbols-outlined text-[20px] absolute left-3 pointer-events-none ${
+                    fieldErrors.password
+                      ? 'text-light-error dark:text-dark-error'
+                      : 'text-light-outline dark:text-dark-outline'
+                  }`}
                   aria-hidden="true"
                 >
                   lock
@@ -223,8 +282,14 @@ export default function LoginPage({ onLogin, onForgotPassword, onCreateAccount }
                   disabled={isSubmitting}
                   value={password}
                   onChange={handlePasswordChange}
+                  aria-invalid={Boolean(fieldErrors.password)}
+                  aria-describedby={fieldErrors.password ? 'login-password-error' : undefined}
                   placeholder="Ingresa tu contraseña"
-                  className="w-full min-h-[44px] pl-10 pr-12 py-gutter-sm rounded-md bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface font-body text-body-md placeholder:text-light-outline focus:border-light-primary focus:ring-2 focus:ring-light-primary/20 focus:outline-none dark:bg-dark-surface-container-lowest dark:border-dark-outline-variant dark:text-dark-on-surface dark:placeholder:text-dark-outline dark:focus:border-dark-primary dark:focus:ring-dark-primary/20"
+                  className={`w-full min-h-[44px] pl-10 pr-12 py-gutter-sm rounded-md bg-light-surface-container-lowest border text-light-on-surface font-body text-body-md placeholder:text-light-outline focus:ring-2 focus:outline-none dark:bg-dark-surface-container-lowest dark:text-dark-on-surface dark:placeholder:text-dark-outline ${
+                    fieldErrors.password
+                      ? 'border-light-error focus:border-light-error focus:ring-light-error/20 dark:border-dark-error dark:focus:border-dark-error dark:focus:ring-dark-error/20'
+                      : 'border-light-outline-variant focus:border-light-primary focus:ring-light-primary/20 dark:border-dark-outline-variant dark:focus:border-dark-primary dark:focus:ring-dark-primary/20'
+                  }`}
                 />
                 <button
                   type="button"
@@ -238,6 +303,21 @@ export default function LoginPage({ onLogin, onForgotPassword, onCreateAccount }
                   </span>
                 </button>
               </div>
+              {fieldErrors.password && (
+                <p
+                  id="login-password-error"
+                  role="alert"
+                  className="flex items-start gap-gutter-xs font-label text-label-sm text-light-error dark:text-dark-error"
+                >
+                  <span
+                    className="material-symbols-outlined text-[16px] shrink-0"
+                    aria-hidden="true"
+                  >
+                    error
+                  </span>
+                  <span>{fieldErrors.password}</span>
+                </p>
+              )}
             </div>
 
             {/* Remember & Forgot Password */}

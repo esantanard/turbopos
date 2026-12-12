@@ -3,14 +3,13 @@ import { Link } from 'react-router';
 import ThemeToggle from '../components/ThemeToggle.jsx';
 import { requestPasswordResetRequest } from '../services/auth.service.js';
 
-const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-
 /**
  * Password recovery view for HidraMax POS following the Turbo POS design system.
  */
 export default function ForgotPasswordPage({ onSubmit, onBackToLogin }) {
   const [email, setEmail] = useState('');
   const [status, setStatus] = useState(null);
+  const [fieldErrors, setFieldErrors] = useState({});
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   useEffect(() => {
@@ -20,6 +19,13 @@ export default function ForgotPasswordPage({ onSubmit, onBackToLogin }) {
   const handleEmailChange = (event) => {
     setEmail(event.target.value);
     if (status) setStatus(null);
+    if (fieldErrors.email) {
+      setFieldErrors((prev) => {
+        const next = { ...prev };
+        delete next.email;
+        return next;
+      });
+    }
   };
 
   const handleSubmit = async (event) => {
@@ -28,33 +34,20 @@ export default function ForgotPasswordPage({ onSubmit, onBackToLogin }) {
 
     const trimmedEmail = email.trim();
 
-    if (!trimmedEmail) {
-      setStatus({
-        type: 'error',
-        message: 'Ingresa tu correo electrónico para continuar.',
-      });
-      return;
-    }
-
-    if (!EMAIL_PATTERN.test(trimmedEmail)) {
-      setStatus({
-        type: 'error',
-        message: 'Ingresa un correo electrónico válido.',
-      });
-      return;
-    }
-
     if (onSubmit) {
       setStatus(null);
+      setFieldErrors({});
       onSubmit({ email: trimmedEmail });
       return;
     }
 
     setStatus(null);
+    setFieldErrors({});
     setIsSubmitting(true);
     try {
       const data = await requestPasswordResetRequest({ email: trimmedEmail });
       setEmail('');
+      setFieldErrors({});
       setStatus({
         type: 'success',
         message: data?.message
@@ -62,10 +55,35 @@ export default function ForgotPasswordPage({ onSubmit, onBackToLogin }) {
           : 'Correo enviado con éxito. Revisa tu correo electrónico para restablecer tu contraseña.',
       });
     } catch (error) {
-      setStatus({
-        type: 'error',
-        message: error.message || 'Ocurrió un error al enviar el enlace de recuperación.',
-      });
+      if (error?.errors && typeof error.errors === 'object' && !Array.isArray(error.errors)) {
+        const nextFieldErrors = {};
+        if (typeof error.errors.email === 'string' && error.errors.email) {
+          nextFieldErrors.email = error.errors.email;
+        }
+        setFieldErrors(nextFieldErrors);
+
+        const otherMessages = Object.entries(error.errors)
+          .filter(([key, value]) => key !== 'email' && typeof value === 'string' && value)
+          .map(([, value]) => value);
+
+        if (otherMessages.length > 0) {
+          setStatus({
+            type: 'error',
+            message: otherMessages[0],
+          });
+        } else if (Object.keys(nextFieldErrors).length === 0) {
+          setStatus({
+            type: 'error',
+            message: error.message || 'Ocurrió un error al enviar el enlace de recuperación.',
+          });
+        }
+      } else {
+        setFieldErrors({});
+        setStatus({
+          type: 'error',
+          message: error.message || 'Ocurrió un error al enviar el enlace de recuperación.',
+        });
+      }
     } finally {
       setIsSubmitting(false);
     }
@@ -116,13 +134,20 @@ export default function ForgotPasswordPage({ onSubmit, onBackToLogin }) {
 
           <form className="flex flex-col gap-gutter-md" onSubmit={handleSubmit} noValidate>
             {/* Email */}
-            <label htmlFor="forgot-email" className="flex flex-col gap-gutter-xs w-full">
-              <span className="font-label text-label-lg text-light-on-surface dark:text-dark-on-surface">
+            <div className="flex flex-col gap-gutter-xs w-full">
+              <label
+                htmlFor="forgot-email"
+                className="font-label text-label-lg text-light-on-surface dark:text-dark-on-surface"
+              >
                 Correo electrónico
-              </span>
+              </label>
               <div className="relative flex items-center">
                 <span
-                  className="material-symbols-outlined text-[20px] text-light-outline dark:text-dark-outline absolute left-3 pointer-events-none"
+                  className={`material-symbols-outlined text-[20px] absolute left-3 pointer-events-none ${
+                    fieldErrors.email
+                      ? 'text-light-error dark:text-dark-error'
+                      : 'text-light-outline dark:text-dark-outline'
+                  }`}
                   aria-hidden="true"
                 >
                   mail
@@ -135,11 +160,32 @@ export default function ForgotPasswordPage({ onSubmit, onBackToLogin }) {
                   disabled={isSubmitting}
                   value={email}
                   onChange={handleEmailChange}
+                  aria-invalid={Boolean(fieldErrors.email)}
+                  aria-describedby={fieldErrors.email ? 'forgot-email-error' : undefined}
                   placeholder="nombre@hidramax.mx"
-                  className="w-full min-h-[44px] pl-10 pr-gutter-md py-gutter-sm rounded-md bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface font-body text-body-md placeholder:text-light-outline focus:border-light-primary focus:ring-2 focus:ring-light-primary/20 focus:outline-none dark:bg-dark-surface-container-lowest dark:border-dark-outline-variant dark:text-dark-on-surface dark:placeholder:text-dark-outline dark:focus:border-dark-primary dark:focus:ring-dark-primary/20"
+                  className={`w-full min-h-[44px] pl-10 pr-gutter-md py-gutter-sm rounded-md bg-light-surface-container-lowest border text-light-on-surface font-body text-body-md placeholder:text-light-outline focus:ring-2 focus:outline-none dark:bg-dark-surface-container-lowest dark:text-dark-on-surface dark:placeholder:text-dark-outline ${
+                    fieldErrors.email
+                      ? 'border-light-error focus:border-light-error focus:ring-light-error/20 dark:border-dark-error dark:focus:border-dark-error dark:focus:ring-dark-error/20'
+                      : 'border-light-outline-variant focus:border-light-primary focus:ring-light-primary/20 dark:border-dark-outline-variant dark:focus:border-dark-primary dark:focus:ring-dark-primary/20'
+                  }`}
                 />
               </div>
-            </label>
+              {fieldErrors.email && (
+                <p
+                  id="forgot-email-error"
+                  role="alert"
+                  className="flex items-start gap-gutter-xs font-label text-label-sm text-light-error dark:text-dark-error"
+                >
+                  <span
+                    className="material-symbols-outlined text-[16px] shrink-0"
+                    aria-hidden="true"
+                  >
+                    error
+                  </span>
+                  <span>{fieldErrors.email}</span>
+                </p>
+              )}
+            </div>
 
             {/* Inline Status Message */}
             {status && (

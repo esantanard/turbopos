@@ -3,7 +3,8 @@ import cookieParser from "cookie-parser";
 import { config } from "./config.js";
 import usersRoutes from "./routes/users.routes.js";
 import authRoutes from "./routes/auth.routes.js"
-import limiter from "./middlewares/limiter.js";
+import limiter from "./middlewares/limiter.middleware.js";
+import Validation from "./validator.js";
 
 const PORT = config.port || 3000;
 const app = express();

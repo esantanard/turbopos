@@ -14,22 +14,13 @@ export default class UserModel {
         return rows[0];
     }
 
-    static create = async ({ name, email, password }) => {
-        const public_id = crypto.randomUUID();
-        const hashedPassword = await hash(password, 10);
-        const verificationToken = crypto.randomBytes(32).toString('hex');//Este es el que le vamos a mandar al cliente a traves de Correo, para que valide
-        const tokenHash = crypto.createHash('sha256').update(verificationToken).digest('hex'); //Este es el que se guarda en la BD
-        const tokenExpirationAt = new Date(Date.now() + 5 * 60 * 1000);
-
+    static create = async ({ name, public_id, email, hashedPassword, tokenHash, tokenExpirationAt }) => {
         await pool.execute('INSERT INTO users (name, public_id, email, password, email_verification_token, token_expiration_at) VALUES (?, ?, ?, ?, ?, ?)', [name, public_id, email, hashedPassword, tokenHash, tokenExpirationAt]);
-
-        await EmailService.sendVerificationEmail(email, verificationToken);
 
         return { public_id }
     }
 
     static updateUserModel = async ({ public_id, name, email, password }) => {
-
         const [result] = await pool.execute(`UPDATE users
             SET name = IFNULL(?, name),
                 email = IFNULL(?, email),

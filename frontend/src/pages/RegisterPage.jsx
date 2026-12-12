@@ -3,7 +3,35 @@ import { Link } from 'react-router';
 import ThemeToggle from '../components/ThemeToggle.jsx';
 import { registerRequest } from '../services/auth.service.js';
 
-const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const VALIDATED_FIELDS = ['name', 'email', 'password', 'confirmPassword'];
+
+function getInputBorderClasses(hasError) {
+  return hasError
+    ? 'border-light-error focus:border-light-error focus:ring-light-error/20 dark:border-dark-error dark:focus:border-dark-error dark:focus:ring-dark-error/20'
+    : 'border-light-outline-variant focus:border-light-primary focus:ring-light-primary/20 dark:border-dark-outline-variant dark:focus:border-dark-primary dark:focus:ring-dark-primary/20';
+}
+
+function getIconColorClasses(hasError) {
+  return hasError
+    ? 'text-light-error dark:text-dark-error'
+    : 'text-light-outline dark:text-dark-outline';
+}
+
+function FieldError({ id, message }) {
+  if (!message) return null;
+  return (
+    <p
+      id={id}
+      role="alert"
+      className="flex items-start gap-gutter-xs font-label text-label-sm text-light-error dark:text-dark-error"
+    >
+      <span className="material-symbols-outlined text-[16px] shrink-0" aria-hidden="true">
+        error
+      </span>
+      <span>{message}</span>
+    </p>
+  );
+}
 
 /**
  * Registration view for HidraMax POS following the Turbo POS design system.
@@ -17,14 +45,24 @@ export default function RegisterPage({ onRegister, onSignIn }) {
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [status, setStatus] = useState(null);
+  const [fieldErrors, setFieldErrors] = useState({});
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   useEffect(() => {
     document.title = 'Crear cuenta — HidraMax POS';
   }, []);
 
-  const clearStatus = () => {
+  const clearFeedback = (...keys) => {
     if (status) setStatus(null);
+    if (keys.some((key) => fieldErrors[key])) {
+      setFieldErrors((prev) => {
+        const next = { ...prev };
+        for (const key of keys) {
+          delete next[key];
+        }
+        return next;
+      });
+    }
   };
 
   const handleSubmit = async (event) => {
@@ -34,61 +72,34 @@ export default function RegisterPage({ onRegister, onSignIn }) {
     const trimmedName = name.trim();
     const trimmedEmail = email.trim();
 
-    if (!trimmedName || !trimmedEmail || !password) {
-      setStatus({
-        type: 'error',
-        message: 'Completa todos los campos requeridos.',
-      });
-      return;
-    }
-
-    if (!EMAIL_PATTERN.test(trimmedEmail)) {
-      setStatus({
-        type: 'error',
-        message: 'Ingresa un correo electrónico válido.',
-      });
-      return;
-    }
-
-    if (password.length < 8) {
-      setStatus({
-        type: 'error',
-        message: 'La contraseña debe tener al menos 8 caracteres.',
-      });
-      return;
-    }
-
-    if (password !== confirmPassword) {
-      setStatus({
-        type: 'error',
-        message: 'Las contraseñas no coinciden.',
-      });
-      return;
-    }
-
     if (onRegister) {
       setStatus(null);
+      setFieldErrors({});
       onRegister({
         name: trimmedName,
         email: trimmedEmail,
         role,
         password,
+        confirmPassword,
       });
       return;
     }
 
     setStatus(null);
+    setFieldErrors({});
     setIsSubmitting(true);
     try {
       const data = await registerRequest({
         name: trimmedName,
         email: trimmedEmail,
         password,
+        confirmPassword,
       });
       setName('');
       setEmail('');
       setPassword('');
       setConfirmPassword('');
+      setFieldErrors({});
       setStatus({
         type: 'success',
         message: data?.message
@@ -96,10 +107,40 @@ export default function RegisterPage({ onRegister, onSignIn }) {
           : 'Cuenta creada correctamente. Revisa tu correo electrónico para confirmar tu cuenta.',
       });
     } catch (error) {
-      setStatus({
-        type: 'error',
-        message: error.message || 'Ocurrió un error al crear la cuenta.',
-      });
+      if (error?.errors && typeof error.errors === 'object' && !Array.isArray(error.errors)) {
+        const nextFieldErrors = {};
+        for (const key of VALIDATED_FIELDS) {
+          if (typeof error.errors[key] === 'string' && error.errors[key]) {
+            nextFieldErrors[key] = error.errors[key];
+          }
+        }
+        setFieldErrors(nextFieldErrors);
+
+        const otherMessages = Object.entries(error.errors)
+          .filter(
+            ([key, value]) =>
+              !VALIDATED_FIELDS.includes(key) && typeof value === 'string' && value,
+          )
+          .map(([, value]) => value);
+
+        if (otherMessages.length > 0) {
+          setStatus({
+            type: 'error',
+            message: otherMessages[0],
+          });
+        } else if (Object.keys(nextFieldErrors).length === 0) {
+          setStatus({
+            type: 'error',
+            message: error.message || 'Ocurrió un error al crear la cuenta.',
+          });
+        }
+      } else {
+        setFieldErrors({});
+        setStatus({
+          type: 'error',
+          message: error.message || 'Ocurrió un error al crear la cuenta.',
+        });
+      }
     } finally {
       setIsSubmitting(false);
     }
@@ -149,13 +190,16 @@ export default function RegisterPage({ onRegister, onSignIn }) {
 
           <form className="flex flex-col gap-gutter-md" onSubmit={handleSubmit} noValidate>
             {/* Full Name */}
-            <label htmlFor="signup-name" className="flex flex-col gap-gutter-xs w-full">
-              <span className="font-label text-label-lg text-light-on-surface dark:text-dark-on-surface">
+            <div className="flex flex-col gap-gutter-xs w-full">
+              <label
+                htmlFor="signup-name"
+                className="font-label text-label-lg text-light-on-surface dark:text-dark-on-surface"
+              >
                 Nombre completo
-              </span>
+              </label>
               <div className="relative flex items-center">
                 <span
-                  className="material-symbols-outlined text-[20px] text-light-outline dark:text-dark-outline absolute left-3 pointer-events-none"
+                  className={`material-symbols-outlined text-[20px] absolute left-3 pointer-events-none ${getIconColorClasses(Boolean(fieldErrors.name))}`}
                   aria-hidden="true"
                 >
                   person
@@ -169,22 +213,28 @@ export default function RegisterPage({ onRegister, onSignIn }) {
                   value={name}
                   onChange={(event) => {
                     setName(event.target.value);
-                    clearStatus();
+                    clearFeedback('name');
                   }}
+                  aria-invalid={Boolean(fieldErrors.name)}
+                  aria-describedby={fieldErrors.name ? 'signup-name-error' : undefined}
                   placeholder="Ej. Sofía Hernández"
-                  className="w-full min-h-[44px] pl-10 pr-gutter-md py-gutter-sm rounded-md bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface font-body text-body-md placeholder:text-light-outline focus:border-light-primary focus:ring-2 focus:ring-light-primary/20 focus:outline-none dark:bg-dark-surface-container-lowest dark:border-dark-outline-variant dark:text-dark-on-surface dark:placeholder:text-dark-outline dark:focus:border-dark-primary dark:focus:ring-dark-primary/20"
+                  className={`w-full min-h-[44px] pl-10 pr-gutter-md py-gutter-sm rounded-md bg-light-surface-container-lowest border text-light-on-surface font-body text-body-md placeholder:text-light-outline focus:ring-2 focus:outline-none dark:bg-dark-surface-container-lowest dark:text-dark-on-surface dark:placeholder:text-dark-outline ${getInputBorderClasses(Boolean(fieldErrors.name))}`}
                 />
               </div>
-            </label>
+              <FieldError id="signup-name-error" message={fieldErrors.name} />
+            </div>
 
             {/* Email */}
-            <label htmlFor="signup-email" className="flex flex-col gap-gutter-xs w-full">
-              <span className="font-label text-label-lg text-light-on-surface dark:text-dark-on-surface">
+            <div className="flex flex-col gap-gutter-xs w-full">
+              <label
+                htmlFor="signup-email"
+                className="font-label text-label-lg text-light-on-surface dark:text-dark-on-surface"
+              >
                 Correo electrónico
-              </span>
+              </label>
               <div className="relative flex items-center">
                 <span
-                  className="material-symbols-outlined text-[20px] text-light-outline dark:text-dark-outline absolute left-3 pointer-events-none"
+                  className={`material-symbols-outlined text-[20px] absolute left-3 pointer-events-none ${getIconColorClasses(Boolean(fieldErrors.email))}`}
                   aria-hidden="true"
                 >
                   mail
@@ -198,13 +248,16 @@ export default function RegisterPage({ onRegister, onSignIn }) {
                   value={email}
                   onChange={(event) => {
                     setEmail(event.target.value);
-                    clearStatus();
+                    clearFeedback('email');
                   }}
+                  aria-invalid={Boolean(fieldErrors.email)}
+                  aria-describedby={fieldErrors.email ? 'signup-email-error' : undefined}
                   placeholder="sofia.h@hidramax.mx"
-                  className="w-full min-h-[44px] pl-10 pr-gutter-md py-gutter-sm rounded-md bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface font-body text-body-md placeholder:text-light-outline focus:border-light-primary focus:ring-2 focus:ring-light-primary/20 focus:outline-none dark:bg-dark-surface-container-lowest dark:border-dark-outline-variant dark:text-dark-on-surface dark:placeholder:text-dark-outline dark:focus:border-dark-primary dark:focus:ring-dark-primary/20"
+                  className={`w-full min-h-[44px] pl-10 pr-gutter-md py-gutter-sm rounded-md bg-light-surface-container-lowest border text-light-on-surface font-body text-body-md placeholder:text-light-outline focus:ring-2 focus:outline-none dark:bg-dark-surface-container-lowest dark:text-dark-on-surface dark:placeholder:text-dark-outline ${getInputBorderClasses(Boolean(fieldErrors.email))}`}
                 />
               </div>
-            </label>
+              <FieldError id="signup-email-error" message={fieldErrors.email} />
+            </div>
 
             {/* Role */}
             <label htmlFor="signup-role" className="flex flex-col gap-gutter-xs w-full">
@@ -224,7 +277,7 @@ export default function RegisterPage({ onRegister, onSignIn }) {
                   value={role}
                   onChange={(event) => {
                     setRole(event.target.value);
-                    clearStatus();
+                    clearFeedback();
                   }}
                   className="w-full min-h-[44px] appearance-none pl-10 pr-10 py-gutter-sm rounded-md bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface font-body text-body-md focus:border-light-primary focus:ring-2 focus:ring-light-primary/20 focus:outline-none dark:bg-dark-surface-container-lowest dark:border-dark-outline-variant dark:text-dark-on-surface dark:focus:border-dark-primary dark:focus:ring-dark-primary/20 cursor-pointer"
                 >
@@ -260,7 +313,7 @@ export default function RegisterPage({ onRegister, onSignIn }) {
               </label>
               <div className="relative flex items-center">
                 <span
-                  className="material-symbols-outlined text-[20px] text-light-outline dark:text-dark-outline absolute left-3 pointer-events-none"
+                  className={`material-symbols-outlined text-[20px] absolute left-3 pointer-events-none ${getIconColorClasses(Boolean(fieldErrors.password))}`}
                   aria-hidden="true"
                 >
                   lock
@@ -274,10 +327,12 @@ export default function RegisterPage({ onRegister, onSignIn }) {
                   value={password}
                   onChange={(event) => {
                     setPassword(event.target.value);
-                    clearStatus();
+                    clearFeedback('password', 'confirmPassword');
                   }}
+                  aria-invalid={Boolean(fieldErrors.password)}
+                  aria-describedby={fieldErrors.password ? 'signup-password-error' : undefined}
                   placeholder="Mínimo 8 caracteres"
-                  className="w-full min-h-[44px] pl-10 pr-12 py-gutter-sm rounded-md bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface font-body text-body-md placeholder:text-light-outline focus:border-light-primary focus:ring-2 focus:ring-light-primary/20 focus:outline-none dark:bg-dark-surface-container-lowest dark:border-dark-outline-variant dark:text-dark-on-surface dark:placeholder:text-dark-outline dark:focus:border-dark-primary dark:focus:ring-dark-primary/20"
+                  className={`w-full min-h-[44px] pl-10 pr-12 py-gutter-sm rounded-md bg-light-surface-container-lowest border text-light-on-surface font-body text-body-md placeholder:text-light-outline focus:ring-2 focus:outline-none dark:bg-dark-surface-container-lowest dark:text-dark-on-surface dark:placeholder:text-dark-outline ${getInputBorderClasses(Boolean(fieldErrors.password))}`}
                 />
                 <button
                   type="button"
@@ -291,6 +346,7 @@ export default function RegisterPage({ onRegister, onSignIn }) {
                   </span>
                 </button>
               </div>
+              <FieldError id="signup-password-error" message={fieldErrors.password} />
             </div>
 
             {/* Confirm Password */}
@@ -303,7 +359,7 @@ export default function RegisterPage({ onRegister, onSignIn }) {
               </label>
               <div className="relative flex items-center">
                 <span
-                  className="material-symbols-outlined text-[20px] text-light-outline dark:text-dark-outline absolute left-3 pointer-events-none"
+                  className={`material-symbols-outlined text-[20px] absolute left-3 pointer-events-none ${getIconColorClasses(Boolean(fieldErrors.confirmPassword))}`}
                   aria-hidden="true"
                 >
                   lock
@@ -317,10 +373,14 @@ export default function RegisterPage({ onRegister, onSignIn }) {
                   value={confirmPassword}
                   onChange={(event) => {
                     setConfirmPassword(event.target.value);
-                    clearStatus();
+                    clearFeedback('confirmPassword');
                   }}
+                  aria-invalid={Boolean(fieldErrors.confirmPassword)}
+                  aria-describedby={
+                    fieldErrors.confirmPassword ? 'signup-password-confirm-error' : undefined
+                  }
                   placeholder="Repite la contraseña"
-                  className="w-full min-h-[44px] pl-10 pr-12 py-gutter-sm rounded-md bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface font-body text-body-md placeholder:text-light-outline focus:border-light-primary focus:ring-2 focus:ring-light-primary/20 focus:outline-none dark:bg-dark-surface-container-lowest dark:border-dark-outline-variant dark:text-dark-on-surface dark:placeholder:text-dark-outline dark:focus:border-dark-primary dark:focus:ring-dark-primary/20"
+                  className={`w-full min-h-[44px] pl-10 pr-12 py-gutter-sm rounded-md bg-light-surface-container-lowest border text-light-on-surface font-body text-body-md placeholder:text-light-outline focus:ring-2 focus:outline-none dark:bg-dark-surface-container-lowest dark:text-dark-on-surface dark:placeholder:text-dark-outline ${getInputBorderClasses(Boolean(fieldErrors.confirmPassword))}`}
                 />
                 <button
                   type="button"
@@ -334,6 +394,10 @@ export default function RegisterPage({ onRegister, onSignIn }) {
                   </span>
                 </button>
               </div>
+              <FieldError
+                id="signup-password-confirm-error"
+                message={fieldErrors.confirmPassword}
+              />
             </div>
 
             {/* Inline Status Message */}

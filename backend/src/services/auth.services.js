@@ -5,6 +5,7 @@ import { config } from '../config.js';
 import { compare, hash } from 'bcrypt';
 import EmailService from './email.services.js';
 import AuthController from '../controllers/auth.controller.js';
+import { generateToken } from '../utils/functions.js';
 
 export default class AuthService {
     static async login(email, password) {
@@ -30,16 +31,18 @@ export default class AuthService {
         };
     }
 
-    static generateToken() {
-        const token = crypto.randomBytes(32).toString('hex');//Este es el que le vamos a mandar al cliente a traves de Correo, para que valide
-        const tokenHash = crypto.createHash('sha256').update(token).digest('hex'); //Este es el que se guarda en la BD
-        const tokenExpirationAt = new Date(Date.now() + 15 * 60 * 1000);
-
-        return {
-            token,
+    static signup = async ({ name, email, password }) => {
+        const public_id = crypto.randomUUID();
+        const hashedPassword = await hash(password, 10);
+        const { token,
             tokenHash,
-            tokenExpirationAt
-        }
+            tokenExpirationAt } = generateToken()
+
+        const result = await UserModel.create({ name, public_id, email, hashedPassword, tokenHash, tokenExpirationAt });
+
+        await EmailService.sendVerificationEmail(email, token);
+
+        return result;
     }
 
     static async resetPassword(token, newPassword) {
@@ -56,7 +59,7 @@ export default class AuthService {
     }
 
     static async requestPasswordReset(email) {
-        const { token, tokenHash, tokenExpirationAt } = this.generateToken();
+        const { token, tokenHash, tokenExpirationAt } = generateToken();
 
         const result = await UserModel.saveResetToken(email, tokenHash, tokenExpirationAt);
 
@@ -65,7 +68,7 @@ export default class AuthService {
         return result;
     }
 
-    static async verifyToken(token) {
+    static async verifyJwtToken(token) {
         try {
             const payload = jwt.verify(token, config.jwtSecretKey);
             const user = await UserModel.findUserByPublicId(payload.id);

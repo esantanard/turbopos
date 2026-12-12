@@ -22,14 +22,26 @@ async function postJson(path, payload, fallbackErrorMessage) {
   const data = await response.json().catch(() => null);
 
   if (!response.ok) {
+    const fieldErrors =
+      data?.errors && typeof data.errors === 'object' && !Array.isArray(data.errors)
+        ? data.errors
+        : null;
+    const firstFieldError = fieldErrors
+      ? (typeof fieldErrors.general === 'string' && fieldErrors.general) ||
+        Object.values(fieldErrors).find((msg) => typeof msg === 'string' && msg.length > 0)
+      : null;
     const error = new Error(
       data?.message ||
         data?.error ||
+        firstFieldError ||
         (response.status >= 500
           ? 'Error del servidor. Intenta de nuevo más tarde.'
           : fallbackErrorMessage),
     );
     error.status = response.status;
+    if (fieldErrors) {
+      error.errors = fieldErrors;
+    }
     throw error;
   }
 
@@ -46,10 +58,10 @@ export function loginRequest({ email, password }) {
 /**
  * Registers a new user against POST /api/v1/auth/register.
  */
-export function registerRequest({ name, email, password }) {
+export function registerRequest({ name, email, password, confirmPassword }) {
   return postJson(
     '/api/v1/auth/register',
-    { name, email, password },
+    { name, email, password, confirmPassword },
     'No se pudo completar el registro.',
   );
 }

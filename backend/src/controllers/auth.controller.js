@@ -51,7 +51,7 @@ export default class AuthController {
                 });
             }
 
-            const user = await AuthService.verifyToken(token);
+            const user = await AuthService.verifyJwtToken(token);
 
             if (!user) {
                 return res.status(401).json({
@@ -82,7 +82,7 @@ export default class AuthController {
                     message: "El usuario ya existe"
                 });
             }
-            const result = await UserModel.create({ name, email, password });
+            const result = await AuthService.signup({ name, email, password });
             return res.status(201).json({
                 id: result.public_id,
                 message: "Usuario agregado correctamente"
