@@ -5,14 +5,18 @@ import { config } from '../config.js';
 import { compare, hash } from 'bcrypt';
 import EmailService from './email.services.js';
 import AuthController from '../controllers/auth.controller.js';
-import { generateToken } from '../utils/functions.js';
+import { generateToken, hashToken } from '../utils/functions.js';
 
 export default class AuthService {
     static async login(email, password) {
         const user = await UserModel.findUserForLogin(email);
 
-        if (!user || !await compare(password, user.password)) {
-            return null;
+        if (!user || !(await compare(password, user.password))) {
+            return { status: 'invalid' }
+        }
+
+        if (user.email_verified_at === null) {
+            return { status: 'unverified' }
         }
 
         const userData = {
@@ -26,6 +30,7 @@ export default class AuthService {
         });
 
         return {
+            status: "ok",
             token,
             user: userData,
         };
@@ -46,7 +51,7 @@ export default class AuthService {
     }
 
     static async resetPassword(token, newPassword) {
-        const tokenHash = AuthController.tokenHash(token);
+        const tokenHash = hashToken(token);
         const user = await UserModel.findValidToken(tokenHash);
 
         if (!user) {

@@ -1,6 +1,8 @@
 import crypto from "node:crypto";
 import UserModel from "../models/users.models.js";
 import AuthService from "../services/auth.services.js";
+import AppError from "../utils/appError.js";
+import { hashToken } from "../utils/functions.js";
 
 const COOKIE_OPTIONS = {
     httpOnly: true,
@@ -11,32 +13,27 @@ const COOKIE_OPTIONS = {
 export default class AuthController {
     static login = async (req, res) => {
         const { email, password } = req.body;
-        try {
-            const result = await AuthService.login(email, password);
 
-            if (!result) {
-                return res.status(401).json({
-                    message: "Correo o contraseña invalida"
-                });
-            }
+        const result = await AuthService.login(email, password);
 
-            res.cookie("access_token", result.token, {
-                ...COOKIE_OPTIONS,
-                maxAge: 60 * 60 * 1000
-            });
-
-            res.status(200).json({
-                ok: true,
-                message: "Ingreso exitoso",
-                user: result.user
-            });
-
-        } catch (err) {
-            console.log(err);
-            res.status(500).json({
-                message: "Error inesperado"
-            });
+        if (result.status === 'unverified') {
+            throw new AppError("Debes verificar tu cuenta", 400);
         }
+
+        if (result.status === 'invalid') {
+            throw new AppError("Contraseña o correo incorrecto", 400);
+        }
+
+        res.cookie("access_token", result.token, {
+            ...COOKIE_OPTIONS,
+            maxAge: 60 * 60 * 1000
+        });
+
+        res.status(200).json({
+            ok: true,
+            message: "Ingreso exitoso",
+            user: result.user
+        });
     }
 
     static me = async (req, res) => {
@@ -75,30 +72,16 @@ export default class AuthController {
 
     static register = async (req, res) => {
         const { name, email, password } = req.body;
-        try {
-            const user = await UserModel.findUserByEmail({ email });
-            if (user) {
-                return res.status(400).json({
-                    message: "El usuario ya existe"
-                });
-            }
-            const result = await AuthService.signup({ name, email, password });
-            return res.status(201).json({
-                id: result.public_id,
-                message: "Usuario agregado correctamente"
-            });
-        } catch (err) {
-            console.log(err);
-            return res.status(500).json({
-                message: "Error desconocido"
-            });
+        const user = await UserModel.findUserByEmail({ email });
+        if (user) {
+            throw new AppError("El usuario ya existe", 400);
         }
-    }
 
-
-    static tokenHash(token) {
-        const tokenHash = crypto.createHash('sha256').update(token).digest('hex');
-        return tokenHash;
+        const result = await AuthService.signup({ name, email, password });
+        return res.status(201).json({
+            id: result.public_id,
+            message: "Usuario agregado correctamente"
+        });
     }
 
     static verify = async (req, res) => {
@@ -111,7 +94,7 @@ export default class AuthController {
             });
         }
 
-        const tokenHash = this.tokenHash(token);
+        const tokenHash = hashToken(token);
 
         try {
             const user = await UserModel.findValidToken(tokenHash);
@@ -146,7 +129,7 @@ export default class AuthController {
             });
         }
 
-        const tokenHash = this.tokenHash(token);
+        const tokenHash = hashToken(token);
 
         try {
             const user = await UserModel.findValidToken(tokenHash);

@@ -91,6 +91,9 @@ export default function LoginPage({ onLogin, onForgotPassword, onCreateAccount }
     setIsSubmitting(true);
     try {
       const data = await loginRequest({ email: trimmedEmail, password });
+      if (!data?.user) {
+        throw new Error('Respuesta inválida del servidor.');
+      }
       setUser(data?.user ?? { name: trimmedEmail.split('@')[0], email: trimmedEmail });
       const fromLocation = location.state?.from;
       const redirectTo =

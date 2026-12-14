@@ -9,10 +9,11 @@ export default class EmailService {
             subject: "Confirma tu cuenta", // subject line
             html: `<h1>Bienvenido a TurboPos</h1>
                 <p>Haz click en el siguiente enlace para verificar tu correo electrónico: <a href="${verificationUrl}">Verificar correo</a></p>
-                <p>Este enlace vencerá en los proximos 30 minutos</p>
+                <p>Este enlace vencerá en los proximos 15 minutos</p>
             `, // HTML body
         });
     }
+
     static async sendRecoverAccess(email, token) {
         const recoverUrl = `${process.env.FRONTEND_URL}/auth/reset-password?token=${token}`;
 
@@ -21,7 +22,7 @@ export default class EmailService {
             subject: "Recupera tu acceso", // subject line
             html: `<h1>Bienvenido a TurboPos</h1>
                 <p>Haz click en el siguiente enlace para reestablecer tu contraseña: <a href="${recoverUrl}">Restablecer contraseña</a></p>
-                <p>Este enlace vencerá en los proximos 30 minutos</p>
+                <p>Este enlace vencerá en los proximos 15 minutos</p>
             `, // HTML body
         });
     }

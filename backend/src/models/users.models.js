@@ -15,7 +15,7 @@ export default class UserModel {
     }
 
     static create = async ({ name, public_id, email, hashedPassword, tokenHash, tokenExpirationAt }) => {
-        await pool.execute('INSERT INTO users (name, public_id, email, password, email_verification_token, token_expiration_at) VALUES (?, ?, ?, ?, ?, ?)', [name, public_id, email, hashedPassword, tokenHash, tokenExpirationAt]);
+        await pool.execute('INSERT INTO users (name, public_id, email, password, email_verification_token, token_expires_at) VALUES (?, ?, ?, ?, ?, ?)', [name, public_id, email, hashedPassword, tokenHash, tokenExpirationAt]);
 
         return { public_id }
     }
@@ -32,7 +32,7 @@ export default class UserModel {
     }
 
     static findUserForLogin = async (email) => {
-        const [result] = await pool.execute("SELECT public_id, name, email, password FROM users WHERE email = ?", [email]);
+        const [result] = await pool.execute("SELECT public_id, name, email, password, email_verified_at FROM users WHERE email = ?", [email]);
 
         return result[0] ?? null;
     }
@@ -43,24 +43,24 @@ export default class UserModel {
     }
 
     static findValidToken = async (tokenHash) => {
-        const [rows] = await pool.execute('SELECT * FROM users WHERE email_verification_token = ? AND token_expiration_at > ?', [tokenHash, new Date()]);
+        const [rows] = await pool.execute('SELECT * FROM users WHERE email_verification_token = ? AND token_expires_at > ?', [tokenHash, new Date()]);
         return rows[0];
     }
 
     static verifyUser = async (userId) => {
-        const [result] = await pool.execute('UPDATE users SET email_verify_at = NOW(), email_verification_token = NULL, token_expiration_at = NULL WHERE id = ?', [userId]);
+        const [result] = await pool.execute('UPDATE users SET email_verified_at = NOW(), email_verification_token = NULL, token_expires_at = NULL WHERE id = ?', [userId]);
 
         return result.affectedRows > 0 //true or false
     }
 
     static saveResetToken = async (email, tokenHash, tokenExpirationAt) => {
-        const [result] = await pool.execute('UPDATE users SET email_verification_token = ?, token_expiration_at = ? WHERE email = ?', [tokenHash, tokenExpirationAt, email]);
+        const [result] = await pool.execute('UPDATE users SET email_verification_token = ?, token_expires_at = ? WHERE email = ?', [tokenHash, tokenExpirationAt, email]);
 
         return result.affectedRows > 0;
     }
 
     static resetPassword = async (userId, hashedPassword) => {
-        const [result] = await pool.execute('UPDATE users SET password = ?, email_verification_token = NULL, token_expiration_at = NULL WHERE id = ?', [hashedPassword, userId]);
+        const [result] = await pool.execute('UPDATE users SET password = ?, email_verification_token = NULL, token_expires_at = NULL WHERE id = ?', [hashedPassword, userId]);
 
         return result.affectedRows > 0;
     }

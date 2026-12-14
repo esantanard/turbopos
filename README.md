@@ -1,6 +1,6 @@
 # TurboPos (HidraMax POS)
 
-Sistema de Punto de Venta (POS) full-stack organizado en el monorepo `newPos` con **npm workspaces** (`backend` y `frontend`). El backend en Express + MySQL implementa autenticación JWT en cookies `HttpOnly`, validación de peticiones con `Joi` (`validatorMiddleware` + `AuthValidator`), cifrado de contraseñas (`bcrypt`), verificación de correo electrónico y recuperación/restablecimiento de contraseña (`nodemailer` + Mailtrap) y limitación de peticiones (`express-rate-limit`). El frontend en React + Vite + Tailwind CSS v4 ofrece las vistas de autenticación (conectadas a los errores por campo del backend), confirmación de cuenta, recuperación y restablecimiento de contraseña y el punto de venta protegido en `/admin`.
+Sistema de Punto de Venta (POS) full-stack organizado en el monorepo `newPos` con **npm workspaces** (`backend` y `frontend`). El backend en Express + MySQL implementa autenticación JWT en cookies `HttpOnly`, validación de peticiones con `Joi` (`validatorMiddleware` + `AuthValidator`), cifrado de contraseñas (`bcrypt`), verificación obligatoria de correo electrónico antes de iniciar sesión, recuperación/restablecimiento de contraseña (`nodemailer` + Mailtrap), manejo centralizado de errores (`AppError` + `error.middleware.js`) y limitación de peticiones (`express-rate-limit`). El frontend en React + Vite + Tailwind CSS v4 ofrece las vistas de autenticación (conectadas a los errores por campo del backend), confirmación de cuenta, recuperación y restablecimiento de contraseña y el punto de venta protegido en `/admin`.
 
 ## Tecnologías
 
@@ -26,9 +26,9 @@ Sistema de Punto de Venta (POS) full-stack organizado en el monorepo `newPos` co
 
 2. **Configurar la base de datos MySQL**:
 
-   Ejecuta el script `backend/db/database.sql` en tu instancia de MySQL. Este script crea la base de datos `pos_db`, la tabla `users` e inserta 5 usuarios de prueba.
+   Ejecuta el script `backend/db/database.sql` en tu instancia de MySQL. Este script crea la base de datos `pos_db`, la tabla `users` (con `id INT UNSIGNED` e inserta 5 usuarios de prueba) y la tabla `refresh_tokens` (preparada para rotación de tokens de refresco con llave foránea hacia `users(id)`).
 
-   > **Nota:** En `backend/db/database.sql`, la columna `email_verification_token` está definida como `CHAR(64) NOT NULL`; para que los procesos de verificación (`UserModel.verifyUser`) y restablecimiento de contraseña (`UserModel.resetPassword`) puedan limpiarla tras usar el token, debe permitir `NULL` (`CHAR(64) NULL DEFAULT NULL`).
+   > **Nota:** En `backend/db/database.sql`, la columna `email_verification_token` está definida como `CHAR(64) NOT NULL`; para que los procesos de verificación (`UserModel.verifyUser`) y restablecimiento de contraseña (`UserModel.resetPassword`) puedan limpiarla tras usar el token, debe permitir `NULL` (`CHAR(64) NULL DEFAULT NULL`). Además, `backend/src/models/users.models.js` utiliza los nombres de columna `token_expires_at` y `email_verified_at` (mientras que `backend/db/database.sql` declara actualmente `token_expiration_at` y `email_verify_at`), por lo que conviene alinearlos en MySQL al ejecutar el script.
 
 3. **Configurar variables de entorno del backend**:
 
@@ -107,6 +107,23 @@ Cuando la validación falla, el backend responde con código HTTP `400` y un obj
 }
 ```
 
+### Manejo centralizado de errores
+
+`backend/src/app.js` registra al final de la cadena de middlewares `notFoundHandler` y `errorHandler` (`backend/src/middlewares/error.middleware.js`), junto con la clase `AppError` (`backend/src/utils/appError.js`).
+
+- `errorHandler` normaliza instancias de `AppError`, errores de `Joi`, errores de sintaxis JSON inválido (`INVALID_JSON`), códigos de MySQL (`ER_DUP_ENTRY`, `ER_NO_REFERENCED_ROW_2`, `ECONNREFUSED`) y errores de JWT (`TokenExpiredError`, `JsonWebTokenError`), respondiendo en formato JSON:
+
+  ```json
+  {
+    "ok": false,
+    "message": "Descripción del error",
+    "code": "CODIGO_DE_ERROR"
+  }
+  ```
+
+  Cuando existen errores por campo se incluye la propiedad `errors`, y cuando `NODE_ENV=production` se ocultan los detalles internos de errores no operacionales.
+- `notFoundHandler` responde con `code: "ROUTE_NOT_FOUND"` para endpoints no registrados.
+
 ### Ejemplos de petición
 
 **Registrar usuario (`POST /api/v1/auth/register`)**
@@ -169,7 +186,7 @@ GET http://localhost:1234/api/v1/auth/recover?token=TOKEN_DE_RECUPERACION
 
 ## Rutas del frontend
 
-- `/auth/login` — Inicio de sesión conectado a `POST /api/v1/auth/login`; delega la validación al backend vía `frontend/src/services/auth.service.js` (`postJson` propaga `error.errors`) y muestra errores accesibles por campo (`aria-invalid`, `aria-describedby`, `role="alert"`), además de avisos de confirmación cuando llega `?verified=true` o `?reset=true`.
+- `/auth/login` — Inicio de sesión conectado a `POST /api/v1/auth/login`; delega la validación al backend vía `frontend/src/services/auth.service.js` (`postJson` propaga `error.errors`), valida la presencia de `data.user` en la respuesta del servidor antes de guardar la sesión en contexto y muestra errores accesibles por campo (`aria-invalid`, `aria-describedby`, `role="alert"`), además de avisos de confirmación cuando llega `?verified=true` o `?reset=true`.
 - `/auth/register` — Registro de usuarios conectado a `POST /api/v1/auth/register` (enviando `confirmPassword` y mostrando errores accesibles por campo desde el backend).
 - `/auth/verify?token=<token>` — Valida el token con `GET /api/v1/auth/verify` y redirige a `/auth/login?verified=true` (o muestra error si el enlace expiró).
 - `/auth/forgot-password` — Solicita el enlace de recuperación mediante `POST /api/v1/auth/recover`, delegando la validación del correo al backend y mostrando el error accesible en el campo.
@@ -178,15 +195,15 @@ GET http://localhost:1234/api/v1/auth/recover?token=TOKEN_DE_RECUPERACION
 
 ## Flujo de autenticación, verificación y recuperación
 
-1. Al registrar un usuario mediante `POST /api/v1/auth/register` (tras pasar `AuthValidator.register`), `AuthService.signup` cifra la contraseña con `bcrypt`, genera un token aleatorio de 32 bytes con `generateToken()` (`backend/src/utils/functions.js`) y guarda su hash `SHA-256` en `email_verification_token` con expiración de 15 minutos (`token_expiration_at`) mediante `UserModel.create`.
-2. `EmailService.sendVerificationEmail` envía el correo vía `nodemailer` (Mailtrap) con el enlace de verificación (`/auth/verify?token=...`).
-3. Cuando el usuario abre `/auth/verify?token=<token>`, el frontend consulta `GET /api/v1/auth/verify?token=<token>` (deduplicado para `StrictMode`); el backend valida el hash y la vigencia, marca `email_verify_at` y limpia el token, y el frontend redirige a `/auth/login?verified=true` con el aviso de cuenta confirmada.
-4. Para recuperar el acceso desde `/auth/forgot-password`, el frontend envía el correo a `POST /api/v1/auth/recover` (validado por `AuthValidator.forgot`); `AuthService.requestPasswordReset` genera un token de 32 bytes con hash `SHA-256` y vigencia de 15 minutos en `email_verification_token` y `EmailService.sendRecoverAccess` envía el enlace hacia `/auth/reset-password?token=<token>`.
-5. Al abrir `/auth/reset-password?token=<token>`, `ResetPasswordPage` valida previamente el token contra `GET /api/v1/auth/recover?token=<token>` (con deduplicación en vuelo para `StrictMode`). Si el token es válido, envía la nueva contraseña a `POST /api/v1/auth/reset-password`, donde el backend la cifra con `bcrypt`, limpia el token en la BD y el frontend redirige a `/auth/login?reset=true` con el aviso de contraseña restablecida.
-6. Al iniciar sesión en `/auth/login` (validado por `AuthValidator.login`), el backend emite un JWT firmado con `JWT_SECRET_KEY` dentro de la cookie `access_token` (`HttpOnly`, `SameSite=Strict`, `maxAge` de 1 hora).
+1. Al registrar un usuario mediante `POST /api/v1/auth/register` (tras pasar `AuthValidator.register`), `AuthService.signup` cifra la contraseña con `bcrypt`, genera un token aleatorio de 32 bytes con `generateToken()` y calcula su hash `SHA-256` con `hashToken()` (`backend/src/utils/functions.js`), guardándolo en `email_verification_token` con expiración de 15 minutos (`token_expires_at`) mediante `UserModel.create`.
+2. `EmailService.sendVerificationEmail` envía el correo vía `nodemailer` (Mailtrap) con el enlace de verificación (`/auth/verify?token=...`), indicando una vigencia de 15 minutos.
+3. Cuando el usuario abre `/auth/verify?token=<token>`, el frontend consulta `GET /api/v1/auth/verify?token=<token>` (deduplicado para `StrictMode`); el backend calcula el hash con `hashToken()`, valida el token y su vigencia, marca `email_verified_at` y limpia el token, y el frontend redirige a `/auth/login?verified=true` con el aviso de cuenta confirmada.
+4. Para recuperar el acceso desde `/auth/forgot-password`, el frontend envía el correo a `POST /api/v1/auth/recover` (validado por `AuthValidator.forgot`); `AuthService.requestPasswordReset` genera un token de 32 bytes con hash `SHA-256` y vigencia de 15 minutos en `email_verification_token` / `token_expires_at`, y `EmailService.sendRecoverAccess` envía el enlace hacia `/auth/reset-password?token=<token>` indicando expiración de 15 minutos.
+5. Al abrir `/auth/reset-password?token=<token>`, `ResetPasswordPage` valida previamente el token contra `GET /api/v1/auth/recover?token=<token>` (con deduplicación en vuelo para `StrictMode`). Si el token es válido, envía la nueva contraseña a `POST /api/v1/auth/reset-password`, donde `AuthService.resetPassword` vuelve a aplicar `hashToken()`, cifra la nueva contraseña con `bcrypt`, limpia el token en la BD y el frontend redirige a `/auth/login?reset=true` con el aviso de contraseña restablecida.
+6. Al iniciar sesión en `/auth/login` (validado por `AuthValidator.login`), `AuthService.login` verifica las credenciales y exige que la cuenta tenga `email_verified_at` distinto de `null` (si las credenciales son inválidas o la cuenta no está verificada, `AuthController.login` lanza un `AppError` con estado `400`). Si todo es válido, el backend emite un JWT firmado con `JWT_SECRET_KEY` dentro de la cookie `access_token` (`HttpOnly`, `SameSite=Strict`, `maxAge` de 1 hora).
 7. `AuthProvider` consulta `GET /api/v1/auth/me` al cargar la app (verificando la sesión mediante `AuthService.verifyJwtToken`) para hidratar la sesión y habilitar el acceso a las rutas protegidas bajo `/admin`.
 
 ## Estado del proyecto y licencia
 
-- **Estado**: En desarrollo activo. El backend cuenta con registro, validación de peticiones con Joi (`login`, `register`, `recover`), verificación de correo, recuperación y restablecimiento de contraseña, inicio/cierre de sesión con JWT, consulta de sesión (`/auth/me`), CRUD de usuarios y rate limiting. El frontend implementa el sistema de diseño `HidraMax POS`, tema claro/oscuro, el flujo completo de autenticación y recuperación conectado a las validaciones por campo del backend y la interfaz del POS protegida en `/admin`; queda pendiente la persistencia de ventas y catálogo en base de datos.
+- **Estado**: En desarrollo activo. El backend cuenta con registro, validación de peticiones con Joi (`login`, `register`, `recover`), verificación de correo obligatoria para iniciar sesión, recuperación y restablecimiento de contraseña, inicio/cierre de sesión con JWT, consulta de sesión (`/auth/me`), manejo centralizado de errores (`AppError` y `error.middleware.js`), esquema SQL base para `refresh_tokens`, CRUD de usuarios y rate limiting. El frontend implementa el sistema de diseño `HidraMax POS`, tema claro/oscuro, el flujo completo de autenticación y recuperación conectado a las validaciones por campo del backend y la interfaz del POS protegida en `/admin`; queda pendiente implementar la rotación de refresh tokens y la persistencia de ventas y catálogo en base de datos.
 - **Licencia**: `ISC` (según `package.json`).
