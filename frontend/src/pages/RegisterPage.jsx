@@ -259,50 +259,6 @@ export default function RegisterPage({ onRegister, onSignIn }) {
               <FieldError id="signup-email-error" message={fieldErrors.email} />
             </div>
 
-            {/* Role */}
-            <label htmlFor="signup-role" className="flex flex-col gap-gutter-xs w-full">
-              <span className="font-label text-label-lg text-light-on-surface dark:text-dark-on-surface">
-                Rol en tienda
-              </span>
-              <div className="relative flex items-center">
-                <span
-                  className="material-symbols-outlined text-[20px] text-light-outline dark:text-dark-outline absolute left-3 pointer-events-none"
-                  aria-hidden="true"
-                >
-                  badge
-                </span>
-                <select
-                  id="signup-role"
-                  disabled={isSubmitting}
-                  value={role}
-                  onChange={(event) => {
-                    setRole(event.target.value);
-                    clearFeedback();
-                  }}
-                  className="w-full min-h-[44px] appearance-none pl-10 pr-10 py-gutter-sm rounded-md bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface font-body text-body-md focus:border-light-primary focus:ring-2 focus:ring-light-primary/20 focus:outline-none dark:bg-dark-surface-container-lowest dark:border-dark-outline-variant dark:text-dark-on-surface dark:focus:border-dark-primary dark:focus:ring-dark-primary/20 cursor-pointer"
-                >
-                  <option
-                    value="cajero"
-                    className="bg-light-surface-container-lowest text-light-on-surface dark:bg-dark-surface-container-lowest dark:text-dark-on-surface"
-                  >
-                    Cajero de mostrador
-                  </option>
-                  <option
-                    value="encargado"
-                    className="bg-light-surface-container-lowest text-light-on-surface dark:bg-dark-surface-container-lowest dark:text-dark-on-surface"
-                  >
-                    Encargado de turno
-                  </option>
-                </select>
-                <span
-                  className="material-symbols-outlined text-[20px] text-light-outline dark:text-dark-outline absolute right-3 pointer-events-none"
-                  aria-hidden="true"
-                >
-                  expand_more
-                </span>
-              </div>
-            </label>
-
             {/* Password */}
             <div className="flex flex-col gap-gutter-xs w-full">
               <label

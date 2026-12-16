@@ -12,6 +12,17 @@ export const generateToken = () => {
     }
 }
 
+export const generateRefreshToken = (days = 30) => {
+    const { token, tokenHash } = generateToken();
+    const expiresAt = new Date(Date.now() + days * 24 * 60 * 60 * 1000);
+
+    return {
+        token,
+        tokenHash,
+        expiresAt
+    }
+}
+
 export const hashToken = (token) => {
     const tokenHash = crypto.createHash('sha256').update(token).digest('hex');
     return tokenHash;

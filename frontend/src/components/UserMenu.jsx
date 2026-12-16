@@ -96,18 +96,6 @@ export default function UserMenu() {
             <button
               type="button"
               role="menuitem"
-              onClick={handleLogin}
-              className="w-full flex items-center gap-gutter-sm px-gutter-sm py-gutter-sm rounded-sm font-label text-label-lg text-light-on-surface hover:bg-light-surface-container-low dark:text-dark-on-surface dark:hover:bg-dark-surface-container-high transition-colors duration-state-change ease-state-change cursor-pointer"
-            >
-              <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
-                login
-              </span>
-              <span>Iniciar sesión</span>
-            </button>
-
-            <button
-              type="button"
-              role="menuitem"
               disabled={!isAuthenticated || isLoggingOut}
               onClick={handleLogout}
               className="w-full flex items-center gap-gutter-sm px-gutter-sm py-gutter-sm rounded-sm font-label text-label-lg text-light-error hover:bg-light-error-container/60 dark:text-dark-error dark:hover:bg-dark-error-container/40 transition-colors duration-state-change ease-state-change cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"

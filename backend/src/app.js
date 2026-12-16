@@ -4,8 +4,8 @@ import { config } from "./config.js";
 import usersRoutes from "./routes/users.routes.js";
 import authRoutes from "./routes/auth.routes.js"
 import limiter from "./middlewares/limiter.middleware.js";
-import Validation from "./validator.js";
 import { errorHandler, notFoundHandler } from "./middlewares/error.middleware.js";
+import { startRefreshTokenCleanup } from "./services/refeshTokenCleanUp.services.js";
 
 const PORT = config.port || 3000;
 const app = express();
@@ -33,6 +33,7 @@ app.use("/api/v1", authRoutes);
 app.use(notFoundHandler);
 app.use(errorHandler);
 
+startRefreshTokenCleanup();
 
 app.listen(PORT, () => {
     console.log(`Servidor corriendo en http://localhost:${PORT}`);

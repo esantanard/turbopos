@@ -1,6 +1,87 @@
 const API_BASE_URL = (import.meta.env.VITE_API_URL ?? '').replace(/\/$/, '');
 const verificationCache = new Map();
 const recoverTokenInFlight = new Map();
+let refreshInFlight = null;
+let currentUserInFlight = null;
+let sessionExpiredHandler = null;
+
+/**
+ * Registers a callback invoked when an authenticated request cannot recover from a 401.
+ */
+export function setSessionExpiredHandler(handler) {
+  sessionExpiredHandler = typeof handler === 'function' ? handler : null;
+}
+
+/**
+ * Rotates the session cookies via POST /api/v1/auth/refresh-token (single-flight per tab).
+ */
+export function refreshSessionRequest() {
+  if (!refreshInFlight) {
+    refreshInFlight = (async () => {
+      let response;
+      try {
+        response = await fetch(`${API_BASE_URL}/api/v1/auth/refresh-token`, {
+          method: 'POST',
+          credentials: 'include',
+        });
+      } catch {
+        return { status: 'error', user: null };
+      }
+
+      const data = await response.json().catch(() => null);
+
+      if (response.ok) {
+        return { status: 'ok', user: data?.user ?? null };
+      }
+
+      if (response.status === 409 || data?.code === 'REFRESH_RACE') {
+        return { status: 'race', user: null };
+      }
+
+      if (response.status === 401 || response.status === 403) {
+        return { status: 'unauthorized', code: data?.code ?? null, user: null };
+      }
+
+      return { status: 'error', user: null };
+    })().finally(() => {
+      refreshInFlight = null;
+    });
+  }
+
+  return refreshInFlight;
+}
+
+/**
+ * Executes a credentialed fetch and automatically retries once after refreshing on HTTP 401.
+ */
+export async function fetchWithAuth(path, options = {}) {
+  const url = `${API_BASE_URL}${path}`;
+  const requestOptions = {
+    ...options,
+    credentials: 'include',
+  };
+
+  const response = await fetch(url, requestOptions);
+  if (response.status !== 401) {
+    return response;
+  }
+
+  const refreshResult = await refreshSessionRequest();
+
+  if (refreshResult.status === 'ok' || refreshResult.status === 'race') {
+    const retryResponse = await fetch(url, requestOptions);
+    if (retryResponse.status === 401) {
+      sessionExpiredHandler?.();
+    }
+    return retryResponse;
+  }
+
+  if (refreshResult.status === 'unauthorized') {
+    sessionExpiredHandler?.();
+  }
+
+  return response;
+}
 
 async function postJson(path, payload, fallbackErrorMessage) {
   let response;
@@ -67,24 +148,57 @@ export function registerRequest({ name, email, password, confirmPassword }) {
 }
 
 /**
- * Fetches the currently authenticated user from GET /api/v1/auth/me.
+ * Fetches the currently authenticated user from GET /api/v1/auth/me,
+ * transparently refreshing the access token once if it has expired.
  */
-export async function getCurrentUserRequest() {
-  try {
-    const response = await fetch(`${API_BASE_URL}/api/v1/auth/me`, {
-      method: 'GET',
-      credentials: 'include',
+export function getCurrentUserRequest() {
+  if (!currentUserInFlight) {
+    currentUserInFlight = (async () => {
+      try {
+        const response = await fetch(`${API_BASE_URL}/api/v1/auth/me`, {
+          method: 'GET',
+          credentials: 'include',
+        });
+
+        if (response.ok) {
+          const data = await response.json().catch(() => null);
+          return data?.user ?? null;
+        }
+
+        if (response.status !== 401) {
+          return null;
+        }
+
+        const refreshResult = await refreshSessionRequest();
+
+        if (refreshResult.status === 'ok' && refreshResult.user) {
+          return refreshResult.user;
+        }
+
+        if (refreshResult.status === 'race' || refreshResult.status === 'ok') {
+          const retryResponse = await fetch(`${API_BASE_URL}/api/v1/auth/me`, {
+            method: 'GET',
+            credentials: 'include',
+          });
+
+          if (!retryResponse.ok) {
+            return null;
+          }
+
+          const retryData = await retryResponse.json().catch(() => null);
+          return retryData?.user ?? null;
+        }
+
+        return null;
+      } catch {
+        return null;
+      }
+    })().finally(() => {
+      currentUserInFlight = null;
     });
-
-    if (!response.ok) {
-      return null;
-    }
-
-    const data = await response.json().catch(() => null);
-    return data?.user ?? null;
-  } catch {
-    return null;
   }
+
+  return currentUserInFlight;
 }
 
 /**
@@ -212,5 +326,16 @@ export function resetPasswordRequest({ token, password }) {
     '/api/v1/auth/reset-password',
     { token, password },
     'No se pudo restablecer la contraseña.',
+  );
+}
+
+/**
+ * Requests a new verification email using an existing token via POST /api/v1/auth/resend-verification.
+ */
+export function resendVerificationRequest(token) {
+  return postJson(
+    '/api/v1/auth/resend-verification',
+    { token },
+    'No se pudo reenviar el correo de verificación.',
   );
 }

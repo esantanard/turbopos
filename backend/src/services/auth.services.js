@@ -4,11 +4,15 @@ import UserModel from "../models/users.models.js";
 import { config } from '../config.js';
 import { compare, hash } from 'bcrypt';
 import EmailService from './email.services.js';
-import AuthController from '../controllers/auth.controller.js';
-import { generateToken, hashToken } from '../utils/functions.js';
+import { generateRefreshToken, generateToken, hashToken } from '../utils/functions.js';
+import RefreshTokensModel from '../models/refreshTokenCleanUp.models.js';
+
+const ACCESS_TOKEN_TTL = '15m'
+const REFRESH_TOKEN_DAYS = 30;
+const REFRESH_REUSE_GRACE_SECONDS = 15;
 
 export default class AuthService {
-    static async login(email, password) {
+    static async login(email, password, meta = {}) {
         const user = await UserModel.findUserForLogin(email);
 
         if (!user || !(await compare(password, user.password))) {
@@ -26,14 +30,96 @@ export default class AuthService {
         };
 
         const token = jwt.sign(userData, config.jwtSecretKey, {
-            expiresIn: "1h"
+            expiresIn: ACCESS_TOKEN_TTL
+        });
+
+        const { token: newRefreshToken, tokenHash, expiresAt } = generateRefreshToken(REFRESH_TOKEN_DAYS);
+
+        await RefreshTokensModel.create({
+            userId: user.id,
+            tokenHash,
+            familyId: crypto.randomUUID(),
+            expiresAt,
+            userAgent: meta.userAgent ?? null,
+            ip: meta.ip ?? null
         });
 
         return {
             status: "ok",
             token,
+            refreshToken: newRefreshToken,
+            refreshExpiresAt: expiresAt,
             user: userData,
         };
+    }
+
+    static refreshSession = async (refreshToken, meta = {}) => {
+        if (!refreshToken || typeof refreshToken !== 'string') {
+            return { status: 'invalid' }
+        }
+
+        const session = await RefreshTokensModel.findByHash(hashToken(refreshToken));
+
+        if (!session) {
+            return { status: 'invalid' }
+        }
+
+        const { token: newRefreshToken, tokenHash, expiresAt } = generateRefreshToken(REFRESH_TOKEN_DAYS);
+
+        const rotation = await RefreshTokensModel.rotate({
+            currentId: session.id,
+            userId: session.user_id,
+            tokenHash,
+            familyId: session.family_id,
+            expiresAt,
+            userAgent: meta.userAgent ?? null,
+            ip: meta.ip ?? null,
+            graceSeconds: REFRESH_REUSE_GRACE_SECONDS
+        });
+
+        if (rotation.status === 'reused') {
+            await RefreshTokensModel.revokeFamily(session.family_id);
+            return { status: 'reused' }
+        }
+
+        //Otra pestaña roto el token
+        if (rotation.status === 'race') {
+            return { status: 'race' }
+        }
+
+        if (rotation.status === 'expired') {
+            return { status: 'expired' }
+        }
+
+        if (rotation.status !== 'ok') {
+            return { status: 'invalid' }
+        }
+
+        const userData = {
+            id: session.public_id,
+            name: session.name,
+            email: session.email
+        }
+
+        return {
+            status: 'ok',
+            token: jwt.sign(userData, config.jwtSecretKey, {
+                expiresIn: ACCESS_TOKEN_TTL
+            }),
+            refreshToken: newRefreshToken,
+            refreshExpiresAt: expiresAt,
+            user: userData
+        }
+    }
+
+    static revokeRefreshToken = async (refreshToken) => {
+        if (!refreshToken || typeof refreshToken !== 'string') return;
+
+        const session = await RefreshTokensModel.findByHash(hashToken(refreshToken));
+
+        if (session && !session.revoke_at) {
+            await RefreshTokensModel.revoke(session.id);
+        }
     }
 
     static signup = async ({ name, email, password }) => {
@@ -52,7 +138,7 @@ export default class AuthService {
 
     static async resetPassword(token, newPassword) {
         const tokenHash = hashToken(token);
-        const user = await UserModel.findValidToken(tokenHash);
+        const user = await UserModel.findUserByValidToken(tokenHash);
 
         if (!user) {
             return false
@@ -60,8 +146,35 @@ export default class AuthService {
 
         const hashedPassword = await hash(newPassword, 10);
 
-        return UserModel.resetPassword(user.id, hashedPassword);
+        const updated = await UserModel.resetPassword(user.id, hashedPassword);
+
+        //Si se cambia la contraseña, cerramos todas las sesiones
+        if (updated) {
+            await RefreshTokensModel.revokeAllForUser(user.id);
+        }
+
+        return updated
     }
+
+    static async resendVerification(rawToken) {
+        const tokenHashed = hashToken(rawToken);
+        const user = await UserModel.findUnverifiedUserByToken(tokenHashed);
+
+        if (!user) {
+            return false
+        }
+
+        const { token, tokenHash, tokenExpirationAt } = generateToken();
+
+        const result = await UserModel.saveResetToken(user.email, tokenHash, tokenExpirationAt);
+
+        if (!result) return false;
+
+        await EmailService.sendVerificationEmail(user.email, token);
+
+        return result;
+    }
+
 
     static async requestPasswordReset(email) {
         const { token, tokenHash, tokenExpirationAt } = generateToken();

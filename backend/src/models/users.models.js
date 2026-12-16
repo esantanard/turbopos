@@ -1,7 +1,4 @@
 import { pool } from "../db.js";
-import crypto from "node:crypto"
-import { hash } from "bcrypt";
-import EmailService from "../services/email.services.js";
 
 export default class UserModel {
     static findUsers = async () => {
@@ -32,7 +29,7 @@ export default class UserModel {
     }
 
     static findUserForLogin = async (email) => {
-        const [result] = await pool.execute("SELECT public_id, name, email, password, email_verified_at FROM users WHERE email = ?", [email]);
+        const [result] = await pool.execute("SELECT id, public_id, name, email, password, email_verified_at FROM users WHERE email = ?", [email]);
 
         return result[0] ?? null;
     }
@@ -42,7 +39,12 @@ export default class UserModel {
         return rows[0] ?? null;
     }
 
-    static findValidToken = async (tokenHash) => {
+    static findUnverifiedUserByToken = async (token) => {
+        const [rows] = await pool.execute('SELECT * FROM users WHERE email_verification_token = ?', [token]);
+        return rows[0];
+    }
+
+    static findUserByValidToken = async (tokenHash) => {
         const [rows] = await pool.execute('SELECT * FROM users WHERE email_verification_token = ? AND token_expires_at > ?', [tokenHash, new Date()]);
         return rows[0];
     }

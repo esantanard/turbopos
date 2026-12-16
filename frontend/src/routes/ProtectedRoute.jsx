@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import { Navigate, Outlet, useLocation } from 'react-router';
 import { useAuth } from '../hooks/useAuth.js';
 
@@ -5,8 +6,14 @@ import { useAuth } from '../hooks/useAuth.js';
  * Route guard that ensures an authenticated session before rendering protected /admin routes.
  */
 export default function ProtectedRoute() {
-  const { isAuthenticated, isLoading } = useAuth();
+  const { isAuthenticated, isLoading, ensureSession } = useAuth();
   const location = useLocation();
+
+  useEffect(() => {
+    if (isLoading) {
+      void ensureSession();
+    }
+  }, [isLoading, ensureSession]);
 
   if (isLoading) {
     return (
