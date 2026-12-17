@@ -56,6 +56,10 @@ export default class AuthValidator {
         password: strongPassword,
         confirmPassword: Joi.valid(Joi.ref('password')).required().messages({ "any.only": "Las contraseñas no coinciden", "any.required": "Confirma tu contraseña" })
     });
+    static reset = Joi.object({
+        password: strongPassword,
+        confirmPassword: Joi.valid(Joi.ref('password')).required().messages({ "any.only": "Las contraseñas no coinciden", "any.required": "Confirma tu contraseña" })
+    })
     static forgot = Joi.object({
         email: email,
     });

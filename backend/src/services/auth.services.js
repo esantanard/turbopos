@@ -5,7 +5,7 @@ import { config } from '../config.js';
 import { compare, hash } from 'bcrypt';
 import EmailService from './email.services.js';
 import { generateRefreshToken, generateToken, hashToken } from '../utils/functions.js';
-import RefreshTokensModel from '../models/refreshTokenCleanUp.models.js';
+import RefreshTokensModel from '../models/refreshTokens.models.js';
 
 const ACCESS_TOKEN_TTL = '15m'
 const REFRESH_TOKEN_DAYS = 30;
@@ -30,6 +30,7 @@ export default class AuthService {
         };
 
         const token = jwt.sign(userData, config.jwtSecretKey, {
+            algorithm: 'HS256',
             expiresIn: ACCESS_TOKEN_TTL
         });
 
@@ -131,7 +132,11 @@ export default class AuthService {
 
         const result = await UserModel.create({ name, public_id, email, hashedPassword, tokenHash, tokenExpirationAt });
 
-        await EmailService.sendVerificationEmail(email, token);
+        if (result) {
+            void EmailService.sendVerificationEmail(email, token).catch((err) => {
+                console.log("[auth] Email registro no pudo ser enviado")
+            });
+        }
 
         return result;
     }
@@ -181,14 +186,20 @@ export default class AuthService {
 
         const result = await UserModel.saveResetToken(email, tokenHash, tokenExpirationAt);
 
-        await EmailService.sendRecoverAccess(email, token);
+        if (result) {
+            void EmailService.sendRecoverAccess(email, token).catch((err) => {
+                console.log('No se pudo enviar correo recuperación')
+            })
+        }
 
         return result;
     }
 
     static async verifyJwtToken(token) {
         try {
-            const payload = jwt.verify(token, config.jwtSecretKey);
+            const payload = jwt.verify(token, config.jwtSecretKey, {
+                algorithms: ['HS256']
+            });
             const user = await UserModel.findUserByPublicId(payload.id);
             if (!user) return null;
             return {

@@ -5,7 +5,8 @@ export const pool = createPool({
     host: config.dbHost,
     user: config.dbUsername,
     password: config.dbPassword,
-    database: config.dbName
+    database: config.dbName,
+    timezone: 'Z'
 })
 
 

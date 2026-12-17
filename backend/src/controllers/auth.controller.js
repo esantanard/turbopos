@@ -43,10 +43,10 @@ export default class AuthController {
             ip: req.ip ?? null
         });
         if (result.status === 'unverified') {
-            throw new AppError("Debes verificar tu cuenta", 400);
+            throw new AppError("Debes verificar tu cuenta", 403, { code: 'EMAIL_NOT_VERIFIED' });
         }
         if (result.status === 'invalid') {
-            throw new AppError("Contraseña o correo incorrecto", 400);
+            throw new AppError("Contraseña o correo incorrecto", 401);
         }
 
         setSessionCookies(res, result)
@@ -176,20 +176,12 @@ export default class AuthController {
 
     static async sendRecoverEmail(req, res) {
         const { email } = req.body;
-        if (!email) {
-            throw new AppError('Email requerido', 400)
-        }
-
-        const user = await UserModel.findUserByEmail({ email });
-        if (!user) {
-            throw new AppError('Email no encontrado', 400);
-        }
 
         await AuthService.requestPasswordReset(email);
 
         return res.status(200).json({
             ok: true,
-            message: "Correo enviado con exito"
+            message: 'Si el correo existe en el sistema, recibirás un enlace para restablecer tu contraseña.'
         });
     }
 

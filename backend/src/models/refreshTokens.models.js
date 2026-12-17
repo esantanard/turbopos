@@ -108,6 +108,6 @@ export default class RefreshTokensModel {
     }
 
     static deleteExpired = async () => {
-        await pool.execute('DELETE FROM refresh_tokens WHERE expires_at < NOW() - INTERVAL 7 DAY');
+        await pool.execute('DELETE FROM refresh_tokens WHERE expires_at < NOW() - INTERVAL 7 DAY OR revoke_at < NOW() - INTERVAL 7 DAY');
     }
 }

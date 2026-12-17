@@ -40,12 +40,12 @@ export default class UserModel {
     }
 
     static findUnverifiedUserByToken = async (token) => {
-        const [rows] = await pool.execute('SELECT * FROM users WHERE email_verification_token = ?', [token]);
+        const [rows] = await pool.execute('SELECT * FROM users WHERE email_verification_token = ? AND email_verified_at IS NULL', [token]);
         return rows[0];
     }
 
     static findUserByValidToken = async (tokenHash) => {
-        const [rows] = await pool.execute('SELECT * FROM users WHERE email_verification_token = ? AND token_expires_at > ?', [tokenHash, new Date()]);
+        const [rows] = await pool.execute('SELECT * FROM users WHERE email_verification_token = ? AND token_expires_at > NOW()', [tokenHash]);
         return rows[0];
     }
 

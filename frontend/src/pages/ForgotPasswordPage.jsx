@@ -50,9 +50,7 @@ export default function ForgotPasswordPage({ onSubmit, onBackToLogin }) {
       setFieldErrors({});
       setStatus({
         type: 'success',
-        message: data?.message
-          ? `${data.message}. Revisa tu correo electrónico para restablecer tu contraseña.`
-          : 'Correo enviado con éxito. Revisa tu correo electrónico para restablecer tu contraseña.',
+        message: data.message || 'Si el correo existe en el sistema, recibirás un enlace para restablecer tu contraseña.'
       });
     } catch (error) {
       if (error?.errors && typeof error.errors === 'object' && !Array.isArray(error.errors)) {
@@ -143,11 +141,10 @@ export default function ForgotPasswordPage({ onSubmit, onBackToLogin }) {
               </label>
               <div className="relative flex items-center">
                 <span
-                  className={`material-symbols-outlined text-[20px] absolute left-3 pointer-events-none ${
-                    fieldErrors.email
-                      ? 'text-light-error dark:text-dark-error'
-                      : 'text-light-outline dark:text-dark-outline'
-                  }`}
+                  className={`material-symbols-outlined text-[20px] absolute left-3 pointer-events-none ${fieldErrors.email
+                    ? 'text-light-error dark:text-dark-error'
+                    : 'text-light-outline dark:text-dark-outline'
+                    }`}
                   aria-hidden="true"
                 >
                   mail
@@ -163,11 +160,10 @@ export default function ForgotPasswordPage({ onSubmit, onBackToLogin }) {
                   aria-invalid={Boolean(fieldErrors.email)}
                   aria-describedby={fieldErrors.email ? 'forgot-email-error' : undefined}
                   placeholder="nombre@hidramax.mx"
-                  className={`w-full min-h-[44px] pl-10 pr-gutter-md py-gutter-sm rounded-md bg-light-surface-container-lowest border text-light-on-surface font-body text-body-md placeholder:text-light-outline focus:ring-2 focus:outline-none dark:bg-dark-surface-container-lowest dark:text-dark-on-surface dark:placeholder:text-dark-outline ${
-                    fieldErrors.email
-                      ? 'border-light-error focus:border-light-error focus:ring-light-error/20 dark:border-dark-error dark:focus:border-dark-error dark:focus:ring-dark-error/20'
-                      : 'border-light-outline-variant focus:border-light-primary focus:ring-light-primary/20 dark:border-dark-outline-variant dark:focus:border-dark-primary dark:focus:ring-dark-primary/20'
-                  }`}
+                  className={`w-full min-h-[44px] pl-10 pr-gutter-md py-gutter-sm rounded-md bg-light-surface-container-lowest border text-light-on-surface font-body text-body-md placeholder:text-light-outline focus:ring-2 focus:outline-none dark:bg-dark-surface-container-lowest dark:text-dark-on-surface dark:placeholder:text-dark-outline ${fieldErrors.email
+                    ? 'border-light-error focus:border-light-error focus:ring-light-error/20 dark:border-dark-error dark:focus:border-dark-error dark:focus:ring-dark-error/20'
+                    : 'border-light-outline-variant focus:border-light-primary focus:ring-light-primary/20 dark:border-dark-outline-variant dark:focus:border-dark-primary dark:focus:ring-dark-primary/20'
+                    }`}
                 />
               </div>
               {fieldErrors.email && (

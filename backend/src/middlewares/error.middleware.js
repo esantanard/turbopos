@@ -53,7 +53,7 @@ function normalizeError(err) {
 }
 
 export function notFoundHandler(req, res) {
-    return res.status(400).json({
+    return res.status(404).json({
         ok: false,
         message: 'Endpoint no encontrado',
         code: 'ROUTE_NOT_FOUND'
@@ -66,8 +66,19 @@ export function errorHandler(err, req, res, next) {
     const appError = normalizeError(err);
     const status = appError.statusCode || 500;
 
-    const message = !isProduction || appError.isOperational ? appError.message : 'Error interno del servidor';
+    if (!appError.isOperational || status >= 500) {
+        console.error('[ERROR]', {
+            method: req.method,
+            path: req.originalUrl,
+            status,
+            code: appError.code,
+            mysqlCode: err?.code,
+            message: err?.message,
+            stack: err?.stack,
+        });
+    }
 
+    const message = !isProduction || appError.isOperational ? appError.message : 'Error interno del servidor';
 
     const body = {
         ok: false,
@@ -75,8 +86,6 @@ export function errorHandler(err, req, res, next) {
         code: appError.code || 'INTERNAL_ERROR'
     };
     if (appError.errors) body.errors = appError.errors
-
-
 
     return res.status(status).json(body);
 }

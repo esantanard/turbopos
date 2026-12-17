@@ -5,10 +5,11 @@ import usersRoutes from "./routes/users.routes.js";
 import authRoutes from "./routes/auth.routes.js"
 import limiter from "./middlewares/limiter.middleware.js";
 import { errorHandler, notFoundHandler } from "./middlewares/error.middleware.js";
-import { startRefreshTokenCleanup } from "./services/refeshTokenCleanUp.services.js";
+import { startRefreshTokenCleanup } from "./services/refreshTokenCleanUp.services.js";
 
 const PORT = config.port || 3000;
 const app = express();
+app.set('trust proxy', 1)
 
 const startTime = Date.now();
 

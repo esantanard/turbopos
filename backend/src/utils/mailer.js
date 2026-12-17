@@ -11,7 +11,7 @@ const transporter = nodemailer.createTransport({
 
 export async function sendEmail({ to, subject, html }) {
     return await transporter.sendMail({
-        from: '"Turbo Pos" <no-reply@turbopos.com',
+        from: '"Turbo Pos" <no-reply@turbopos.com>',
         to,
         subject,
         html

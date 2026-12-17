@@ -18,18 +18,18 @@ export default function LoginPage({ onLogin, onForgotPassword, onCreateAccount }
     searchParams.get('reset') === 'true' || Boolean(location.state?.passwordReset);
   const noticeConfig = isAccountVerified
     ? {
-        icon: 'verified',
-        message:
-          location.state?.verifiedMessage ||
-          '¡Cuenta confirmada! Tu correo electrónico ha sido verificado. Ya puedes iniciar sesión.',
-      }
+      icon: 'verified',
+      message:
+        location.state?.verifiedMessage ||
+        '¡Cuenta confirmada! Tu correo electrónico ha sido verificado. Ya puedes iniciar sesión.',
+    }
     : isPasswordReset
       ? {
-          icon: 'check_circle',
-          message:
-            location.state?.resetMessage ||
-            '¡Contraseña restablecida! Ya puedes iniciar sesión con tu nueva contraseña.',
-        }
+        icon: 'check_circle',
+        message:
+          location.state?.resetMessage ||
+          '¡Contraseña restablecida! Ya puedes iniciar sesión con tu nueva contraseña.',
+      }
       : null;
   const [showNotice, setShowNotice] = useState(Boolean(noticeConfig));
   const [email, setEmail] = useState('');
@@ -214,11 +214,10 @@ export default function LoginPage({ onLogin, onForgotPassword, onCreateAccount }
               </label>
               <div className="relative flex items-center">
                 <span
-                  className={`material-symbols-outlined text-[20px] absolute left-3 pointer-events-none ${
-                    fieldErrors.email
-                      ? 'text-light-error dark:text-dark-error'
-                      : 'text-light-outline dark:text-dark-outline'
-                  }`}
+                  className={`material-symbols-outlined text-[20px] absolute left-3 pointer-events-none ${fieldErrors.email
+                    ? 'text-light-error dark:text-dark-error'
+                    : 'text-light-outline dark:text-dark-outline'
+                    }`}
                   aria-hidden="true"
                 >
                   mail
@@ -234,11 +233,10 @@ export default function LoginPage({ onLogin, onForgotPassword, onCreateAccount }
                   aria-invalid={Boolean(fieldErrors.email)}
                   aria-describedby={fieldErrors.email ? 'login-email-error' : undefined}
                   placeholder="nombre@hidramax.mx"
-                  className={`w-full min-h-[44px] pl-10 pr-gutter-md py-gutter-sm rounded-md bg-light-surface-container-lowest border text-light-on-surface font-body text-body-md placeholder:text-light-outline focus:ring-2 focus:outline-none dark:bg-dark-surface-container-lowest dark:text-dark-on-surface dark:placeholder:text-dark-outline ${
-                    fieldErrors.email
-                      ? 'border-light-error focus:border-light-error focus:ring-light-error/20 dark:border-dark-error dark:focus:border-dark-error dark:focus:ring-dark-error/20'
-                      : 'border-light-outline-variant focus:border-light-primary focus:ring-light-primary/20 dark:border-dark-outline-variant dark:focus:border-dark-primary dark:focus:ring-dark-primary/20'
-                  }`}
+                  className={`w-full min-h-[44px] pl-10 pr-gutter-md py-gutter-sm rounded-md bg-light-surface-container-lowest border text-light-on-surface font-body text-body-md placeholder:text-light-outline focus:ring-2 focus:outline-none dark:bg-dark-surface-container-lowest dark:text-dark-on-surface dark:placeholder:text-dark-outline ${fieldErrors.email
+                    ? 'border-light-error focus:border-light-error focus:ring-light-error/20 dark:border-dark-error dark:focus:border-dark-error dark:focus:ring-dark-error/20'
+                    : 'border-light-outline-variant focus:border-light-primary focus:ring-light-primary/20 dark:border-dark-outline-variant dark:focus:border-dark-primary dark:focus:ring-dark-primary/20'
+                    }`}
                 />
               </div>
               {fieldErrors.email && (
@@ -268,11 +266,10 @@ export default function LoginPage({ onLogin, onForgotPassword, onCreateAccount }
               </label>
               <div className="relative flex items-center">
                 <span
-                  className={`material-symbols-outlined text-[20px] absolute left-3 pointer-events-none ${
-                    fieldErrors.password
-                      ? 'text-light-error dark:text-dark-error'
-                      : 'text-light-outline dark:text-dark-outline'
-                  }`}
+                  className={`material-symbols-outlined text-[20px] absolute left-3 pointer-events-none ${fieldErrors.password
+                    ? 'text-light-error dark:text-dark-error'
+                    : 'text-light-outline dark:text-dark-outline'
+                    }`}
                   aria-hidden="true"
                 >
                   lock
@@ -288,11 +285,10 @@ export default function LoginPage({ onLogin, onForgotPassword, onCreateAccount }
                   aria-invalid={Boolean(fieldErrors.password)}
                   aria-describedby={fieldErrors.password ? 'login-password-error' : undefined}
                   placeholder="Ingresa tu contraseña"
-                  className={`w-full min-h-[44px] pl-10 pr-12 py-gutter-sm rounded-md bg-light-surface-container-lowest border text-light-on-surface font-body text-body-md placeholder:text-light-outline focus:ring-2 focus:outline-none dark:bg-dark-surface-container-lowest dark:text-dark-on-surface dark:placeholder:text-dark-outline ${
-                    fieldErrors.password
-                      ? 'border-light-error focus:border-light-error focus:ring-light-error/20 dark:border-dark-error dark:focus:border-dark-error dark:focus:ring-dark-error/20'
-                      : 'border-light-outline-variant focus:border-light-primary focus:ring-light-primary/20 dark:border-dark-outline-variant dark:focus:border-dark-primary dark:focus:ring-dark-primary/20'
-                  }`}
+                  className={`w-full min-h-[44px] pl-10 pr-12 py-gutter-sm rounded-md bg-light-surface-container-lowest border text-light-on-surface font-body text-body-md placeholder:text-light-outline focus:ring-2 focus:outline-none dark:bg-dark-surface-container-lowest dark:text-dark-on-surface dark:placeholder:text-dark-outline ${fieldErrors.password
+                    ? 'border-light-error focus:border-light-error focus:ring-light-error/20 dark:border-dark-error dark:focus:border-dark-error dark:focus:ring-dark-error/20'
+                    : 'border-light-outline-variant focus:border-light-primary focus:ring-light-primary/20 dark:border-dark-outline-variant dark:focus:border-dark-primary dark:focus:ring-dark-primary/20'
+                    }`}
                 />
                 <button
                   type="button"
@@ -329,7 +325,7 @@ export default function LoginPage({ onLogin, onForgotPassword, onCreateAccount }
                 <input
                   type="checkbox"
                   disabled={isSubmitting}
-                  checked={rememberTerminal}
+                  /*checked={rememberTerminal}*/
                   onChange={(event) => setRememberTerminal(event.target.checked)}
                   className="w-4 h-4 rounded-sm border border-light-outline-variant accent-light-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary focus-visible:ring-offset-1 dark:border-dark-outline-variant dark:accent-dark-primary dark:focus-visible:ring-dark-primary dark:focus-visible:ring-offset-dark-surface-container-low cursor-pointer"
                 />
