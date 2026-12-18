@@ -135,11 +135,7 @@ export default class AuthController {
     }
 
     static verify = async (req, res) => {
-        const { token } = req.query;
-        if (!token || typeof token !== "string") {
-            throw new AppError('Token requerido', 400)
-        }
-
+        const { token } = req.validatedQuery;
         const tokenHash = hashToken(token);
 
         const user = await UserModel.findUserByValidToken(tokenHash);
@@ -156,11 +152,7 @@ export default class AuthController {
     }
 
     static verifyRecoverToken = async (req, res) => {
-        const { token } = req.query;
-        if (!token || typeof token !== "string") {
-            throw new AppError('Token requerido', 400)
-        }
-
+        const { token } = req.validatedQuery;
         const tokenHash = hashToken(token);
 
         const user = await UserModel.findUserByValidToken(tokenHash);
@@ -187,9 +179,6 @@ export default class AuthController {
 
     static resendVerification = async (req, res) => {
         const { token } = req.body;
-        if (!token || typeof token !== 'string') {
-            throw new AppError('Token requerido', 400)
-        }
 
         const result = await AuthService.resendVerification(token);
         if (!result) {
@@ -204,9 +193,6 @@ export default class AuthController {
 
     static resetPassword = async (req, res) => {
         const { token, password } = req.body;
-        if (!token || typeof token !== "string") {
-            throw new AppError("Token requerido", 400);
-        }
 
         const updated = await AuthService.resetPassword(token, password);
         if (!updated) {

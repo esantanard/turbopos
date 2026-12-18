@@ -4,7 +4,9 @@ const GLOBAL_LIMITER_OPTIONS = {
     windowMs: 15 * 60 * 1000,
     standardHeaders: true,
     legacyHeaders: false,
-    skip: (req) => req.path === "/.well-known/appspecific/com.chrome.devtools"
+    skip: (req) =>
+        req.path === "/.well-known/appspecific/com.chrome.devtools" ||
+        (process.env.NODE_ENV === "test" && process.env.ENABLE_RATE_LIMIT_IN_TEST !== "true")
 }
 
 const limiter = rateLimit({
@@ -28,9 +30,9 @@ export const verificationLimiter = rateLimit({
     skip: (req) => req.path === "/.well-known/appspecific/com.chrome.devtools"
 })
 */
-const authLimiter = (limit, error) => rateLimit({
+const authLimiter = (error) => rateLimit({
     ...GLOBAL_LIMITER_OPTIONS,
-    limit,
+    limit: 5,
     message: {
         ok: false,
         code: 'TOO_MANY_REQUESTS',
@@ -39,15 +41,15 @@ const authLimiter = (limit, error) => rateLimit({
 })
 
 export class AuthLimiter {
-    static login = authLimiter(5, 'Demasiados intentos fallidos, intenta nuevamente mas tarde');
+    static login = authLimiter('Demasiados intentos fallidos, intenta nuevamente mas tarde');
 
-    static register = authLimiter(5, 'Has intentado registrarte demasiadas veces. Intenta más tarde');
+    static register = authLimiter('Has intentado registrarte demasiadas veces. Intenta más tarde');
 
-    static resendVerification = authLimiter(5, 'Has solicitado demasiados correos de verificación. Intenta nuevamente mas tarde');
+    static resendVerification = authLimiter('Has solicitado demasiados correos de verificación. Intenta nuevamente mas tarde');
 
-    static passwordRecovery = authLimiter(5, 'Has solicitado demasiados correos de recuperación. Intenta nuevamente mas tarde');
+    static passwordRecovery = authLimiter('Has solicitado demasiados correos de recuperación. Intenta nuevamente mas tarde');
 
-    static passwordReset = authLimiter(5, 'Has intentado reestablecer la contraseña demasiadas veces. Intenta más tarde');
+    static passwordReset = authLimiter('Has intentado reestablecer la contraseña demasiadas veces. Intenta más tarde');
 }
 
 export default limiter

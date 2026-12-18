@@ -9,6 +9,7 @@
   ],
   "scripts": {
     "test": "echo \"Error: no test specified\" && exit 1",
+    "test:back": "npm test --workspace=backend",
     "front": "npm run dev --workspace=frontend",
     "back": "npm run dev --workspace=backend"
   },

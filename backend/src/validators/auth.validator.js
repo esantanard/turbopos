@@ -45,6 +45,18 @@ const name = Joi.string().trim().min(3).max(50).required().messages({
     "any.required": "El nombre es requerido",
 });
 
+const token = Joi.string()
+    .hex()
+    .length(64)
+    .required()
+    .messages({
+        "string.empty": "Token requerido",
+        "any.required": "Token requerido",
+        "string.hex": "Token invalido",
+        "string.length": "Token invalido"
+    });
+
+
 export default class AuthValidator {
     static login = Joi.object({
         email: email,
@@ -58,7 +70,17 @@ export default class AuthValidator {
     });
     static reset = Joi.object({
         password: strongPassword,
-        confirmPassword: Joi.valid(Joi.ref('password')).required().messages({ "any.only": "Las contraseñas no coinciden", "any.required": "Confirma tu contraseña" })
+        confirmPassword: Joi.valid(Joi.ref('password')).required().messages({ "any.only": "Las contraseñas no coinciden", "any.required": "Confirma tu contraseña" }),
+        token
+    })
+    static verify = Joi.object({
+        token
+    })
+    static resendVerification = Joi.object({
+        token
+    })
+    static verifyRecoverToken = Joi.object({
+        token
     })
     static forgot = Joi.object({
         email: email,

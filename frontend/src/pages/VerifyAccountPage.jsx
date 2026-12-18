@@ -74,7 +74,7 @@ export default function VerifyAccountPage() {
           type: 'success',
           message: data?.message
             ? `${data.message}. Revisa tu correo electrónico para confirmar tu cuenta.`
-            : 'Correo enviado con éxito. Revisa tu correo electrónico para confirmar tu cuenta.',
+            : 'Si el correo existe en el sistema, recibirás un enlace para veritificar tu contraseña.',
         },
       });
     } catch (error) {

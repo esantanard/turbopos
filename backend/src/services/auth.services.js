@@ -173,9 +173,13 @@ export default class AuthService {
 
         const result = await UserModel.saveResetToken(user.email, tokenHash, tokenExpirationAt);
 
-        if (!result) return false;
+        if (result) {
+            void await EmailService.sendVerificationEmail(user.email, token).catch((err) => {
+                console.log('[auth] Email de verificacion no pudo ser enviado')
+            })
 
-        await EmailService.sendVerificationEmail(user.email, token);
+        }
+
 
         return result;
     }
