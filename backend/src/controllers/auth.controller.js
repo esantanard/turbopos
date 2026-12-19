@@ -178,16 +178,13 @@ export default class AuthController {
     }
 
     static resendVerification = async (req, res) => {
-        const { token } = req.body;
+        const { token, email } = req.body ?? {};
 
-        const result = await AuthService.resendVerification(token);
-        if (!result) {
-            throw new AppError("Enlace invalido o expirado", 400);
-        }
+        await AuthService.resendVerification(token ?? null, email ?? null);
 
         res.status(200).json({
             ok: true,
-            message: "Email enviado con exito"
+            message: "Si exite un correo en nuestro sistema, recibirás un correo"
         })
     }
 

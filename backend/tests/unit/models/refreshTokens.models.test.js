@@ -94,7 +94,7 @@ describe('RefreshTokensModel', () => {
     it('returns revoked when token was revoked without replacement', async () => {
       const conn = createFakeConnection(
         vi.fn().mockResolvedValueOnce([
-          [{ id: 10, revoke_at: new Date(), replaced_by_id: null, expires_at: new Date('2027-01-01'), revoked_seconds_ago: 2 }],
+          [{ id: 10, revoked_at: new Date(), replaced_by_id: null, expires_at: new Date('2027-01-01'), revoked_seconds_ago: 2 }],
         ])
       );
       vi.spyOn(pool, 'getConnection').mockResolvedValue(conn);
@@ -109,7 +109,7 @@ describe('RefreshTokensModel', () => {
     it('returns race when token was replaced within graceSeconds', async () => {
       const conn = createFakeConnection(
         vi.fn().mockResolvedValueOnce([
-          [{ id: 10, revoke_at: new Date(), replaced_by_id: 11, expires_at: new Date('2027-01-01'), revoked_seconds_ago: 5 }],
+          [{ id: 10, revoked_at: new Date(), replaced_by_id: 11, expires_at: new Date('2027-01-01'), revoked_seconds_ago: 5 }],
         ])
       );
       vi.spyOn(pool, 'getConnection').mockResolvedValue(conn);
@@ -124,7 +124,7 @@ describe('RefreshTokensModel', () => {
     it('returns reused when token was replaced outside graceSeconds', async () => {
       const conn = createFakeConnection(
         vi.fn().mockResolvedValueOnce([
-          [{ id: 10, revoke_at: new Date(), replaced_by_id: 11, expires_at: new Date('2027-01-01'), revoked_seconds_ago: 15 }],
+          [{ id: 10, revoked_at: new Date(), replaced_by_id: 11, expires_at: new Date('2027-01-01'), revoked_seconds_ago: 15 }],
         ])
       );
       vi.spyOn(pool, 'getConnection').mockResolvedValue(conn);
@@ -140,7 +140,7 @@ describe('RefreshTokensModel', () => {
       const execute = vi
         .fn()
         .mockResolvedValueOnce([
-          [{ id: 10, revoke_at: null, replaced_by_id: null, expires_at: new Date(Date.now() - 60_000), revoked_seconds_ago: null }],
+          [{ id: 10, revoked_at: null, replaced_by_id: null, expires_at: new Date(Date.now() - 60_000), revoked_seconds_ago: null }],
         ])
         .mockResolvedValueOnce([{ affectedRows: 1 }]);
       const conn = createFakeConnection(execute);
@@ -158,7 +158,7 @@ describe('RefreshTokensModel', () => {
       const execute = vi
         .fn()
         .mockResolvedValueOnce([
-          [{ id: 10, revoke_at: null, replaced_by_id: null, expires_at: new Date(Date.now() + 60_000), revoked_seconds_ago: null }],
+          [{ id: 10, revoked_at: null, replaced_by_id: null, expires_at: new Date(Date.now() + 60_000), revoked_seconds_ago: null }],
         ])
         .mockResolvedValueOnce([{ insertId: 99 }])
         .mockResolvedValueOnce([{ affectedRows: 1 }]);
@@ -182,7 +182,7 @@ describe('RefreshTokensModel', () => {
       const execute = vi
         .fn()
         .mockResolvedValueOnce([
-          [{ id: 10, revoke_at: null, replaced_by_id: null, expires_at: new Date(Date.now() + 60_000), revoked_seconds_ago: null }],
+          [{ id: 10, revoked_at: null, replaced_by_id: null, expires_at: new Date(Date.now() + 60_000), revoked_seconds_ago: null }],
         ])
         .mockRejectedValueOnce(new Error('Insert failed'));
       const conn = createFakeConnection(execute);
@@ -196,12 +196,15 @@ describe('RefreshTokensModel', () => {
 
   describe('revocation and cleanup queries', () => {
     it('revoke returns true when a row is updated and false otherwise', async () => {
-      vi.spyOn(pool, 'execute')
+      const executeSpy = vi
+        .spyOn(pool, 'execute')
         .mockResolvedValueOnce([{ affectedRows: 1 }])
         .mockResolvedValueOnce([{ affectedRows: 0 }]);
 
       expect(await RefreshTokensModel.revoke(1)).toBe(true);
       expect(await RefreshTokensModel.revoke(999)).toBe(false);
+      expect(executeSpy.mock.calls[0][0]).toContain('revoked_at');
+      expect(executeSpy.mock.calls[0][0]).not.toMatch(/\brevoke_at\b/);
     });
 
     it('revokeFamily, revokeAllForUser, and deleteExpired execute expected SQL parameters', async () => {
@@ -214,6 +217,10 @@ describe('RefreshTokensModel', () => {
       expect(executeSpy).toHaveBeenCalledTimes(3);
       expect(executeSpy.mock.calls[0][1]).toEqual(['fam-1']);
       expect(executeSpy.mock.calls[1][1]).toEqual([5]);
+      for (const [sql] of executeSpy.mock.calls) {
+        expect(sql).toContain('revoked_at');
+        expect(sql).not.toMatch(/\brevoke_at\b/);
+      }
     });
   });
 });

@@ -27,6 +27,8 @@ describe('UserModel (auth queries)', () => {
     });
 
     expect(res).toEqual({ public_id: 'pub-1' });
+    expect(executeSpy.mock.calls[0][0]).toContain('token_sent_at');
+    expect(executeSpy.mock.calls[0][0]).toContain('NOW()');
     expect(executeSpy.mock.calls[0][1]).toEqual([
       'Ana',
       'pub-1',
@@ -78,5 +80,53 @@ describe('UserModel (auth queries)', () => {
     expect(await UserModel.saveResetToken('none@example.com', 'h', new Date())).toBe(false);
     expect(await UserModel.resetPassword(1, 'new-hash')).toBe(true);
     expect(await UserModel.resetPassword(999, 'new-hash')).toBe(false);
+  });
+
+  it('saveVerificationTokenWithCooldown updates token with default/custom cooldown only for unverified users', async () => {
+    const executeSpy = vi
+      .spyOn(pool, 'execute')
+      .mockResolvedValueOnce([{ affectedRows: 1 }])
+      .mockResolvedValueOnce([{ affectedRows: 0 }]);
+    const tokenExpirationAt = new Date('2027-01-01T00:00:00.000Z');
+
+    expect(
+      await UserModel.saveVerificationTokenWithCooldown('ana@example.com', 'hash-1', tokenExpirationAt)
+    ).toBe(true);
+    expect(
+      await UserModel.saveVerificationTokenWithCooldown('ana@example.com', 'hash-2', tokenExpirationAt, 120)
+    ).toBe(false);
+
+    const [firstSql, firstParams] = executeSpy.mock.calls[0];
+    expect(firstSql).toContain('email_verification_token = ?');
+    expect(firstSql).toContain('token_expires_at = ?');
+    expect(firstSql).toContain('token_sent_at = NOW()');
+    expect(firstSql).toContain('email_verified_at IS NULL');
+    expect(firstSql).toContain('INTERVAL ? SECOND');
+    expect(firstParams).toEqual(['hash-1', tokenExpirationAt, 'ana@example.com', 60]);
+    expect(executeSpy.mock.calls[1][1]).toEqual(['hash-2', tokenExpirationAt, 'ana@example.com', 120]);
+  });
+
+  it('savePasswordResetWithCooldown updates token with default/custom cooldown regardless of verification state', async () => {
+    const executeSpy = vi
+      .spyOn(pool, 'execute')
+      .mockResolvedValueOnce([{ affectedRows: 1 }])
+      .mockResolvedValueOnce([{ affectedRows: 0 }]);
+    const tokenExpirationAt = new Date('2027-01-01T00:00:00.000Z');
+
+    expect(
+      await UserModel.savePasswordResetWithCooldown('ana@example.com', 'hash-1', tokenExpirationAt)
+    ).toBe(true);
+    expect(
+      await UserModel.savePasswordResetWithCooldown('ana@example.com', 'hash-2', tokenExpirationAt, 120)
+    ).toBe(false);
+
+    const [firstSql, firstParams] = executeSpy.mock.calls[0];
+    expect(firstSql).toContain('email_verification_token = ?');
+    expect(firstSql).toContain('token_expires_at = ?');
+    expect(firstSql).toContain('token_sent_at = NOW()');
+    expect(firstSql).toContain('INTERVAL ? SECOND');
+    expect(firstSql).not.toContain('email_verified_at IS NULL');
+    expect(firstParams).toEqual(['hash-1', tokenExpirationAt, 'ana@example.com', 60]);
+    expect(executeSpy.mock.calls[1][1]).toEqual(['hash-2', tokenExpirationAt, 'ana@example.com', 120]);
   });
 });

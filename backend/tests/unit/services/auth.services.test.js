@@ -188,8 +188,8 @@ describe('AuthService', () => {
     it('revokes an active session and ignores missing or already revoked tokens', async () => {
       const findSpy = vi
         .spyOn(RefreshTokensModel, 'findByHash')
-        .mockResolvedValueOnce({ id: 10, revoke_at: null })
-        .mockResolvedValueOnce({ id: 11, revoke_at: new Date() })
+        .mockResolvedValueOnce({ id: 10, revoked_at: null })
+        .mockResolvedValueOnce({ id: 11, revoked_at: new Date() })
         .mockResolvedValueOnce(null);
       const revokeSpy = vi.spyOn(RefreshTokensModel, 'revoke').mockResolvedValue(true);
 
@@ -277,16 +277,32 @@ describe('AuthService', () => {
   describe('resendVerification', () => {
     it('returns false when no unverified user matches token', async () => {
       vi.spyOn(UserModel, 'findUnverifiedUserByToken').mockResolvedValue(undefined);
+      const saveSpy = vi.spyOn(UserModel, 'saveVerificationTokenWithCooldown');
+      const emailSpy = vi.spyOn(EmailService, 'sendVerificationEmail');
 
       expect(await AuthService.resendVerification('a'.repeat(64))).toBe(false);
+      expect(saveSpy).not.toHaveBeenCalled();
+      expect(emailSpy).not.toHaveBeenCalled();
     });
 
-    it('saves a new verification token and sends email for an unverified user', async () => {
+    it('returns false when called by email and user does not exist', async () => {
+      vi.spyOn(UserModel, 'findUserByEmail').mockResolvedValue(undefined);
+      const saveSpy = vi.spyOn(UserModel, 'saveVerificationTokenWithCooldown');
+      const emailSpy = vi.spyOn(EmailService, 'sendVerificationEmail');
+
+      expect(await AuthService.resendVerification(null, 'missing@example.com')).toBe(false);
+      expect(saveSpy).not.toHaveBeenCalled();
+      expect(emailSpy).not.toHaveBeenCalled();
+    });
+
+    it('saves a new verification token with 60s cooldown and sends email for an unverified user by token', async () => {
       vi.spyOn(UserModel, 'findUnverifiedUserByToken').mockResolvedValue({
         id: 1,
         email: 'ana@example.com',
       });
-      const saveSpy = vi.spyOn(UserModel, 'saveResetToken').mockResolvedValue(true);
+      const saveSpy = vi
+        .spyOn(UserModel, 'saveVerificationTokenWithCooldown')
+        .mockResolvedValue(true);
       const emailSpy = vi
         .spyOn(EmailService, 'sendVerificationEmail')
         .mockResolvedValue();
@@ -294,14 +310,65 @@ describe('AuthService', () => {
       const result = await AuthService.resendVerification('a'.repeat(64));
 
       expect(result).toBe(true);
-      expect(saveSpy).toHaveBeenCalledTimes(1);
-      expect(emailSpy).toHaveBeenCalledWith('ana@example.com', expect.stringMatching(/^[a-f0-9]{64}$/));
+      expect(saveSpy).toHaveBeenCalledWith(
+        'ana@example.com',
+        expect.stringMatching(/^[a-f0-9]{64}$/),
+        expect.any(Date),
+        60
+      );
+      expect(emailSpy).toHaveBeenCalledWith(
+        'ana@example.com',
+        expect.stringMatching(/^[a-f0-9]{64}$/)
+      );
+    });
+
+    it('saves a new verification token with 60s cooldown and sends email when called by email', async () => {
+      const findSpy = vi.spyOn(UserModel, 'findUserByEmail').mockResolvedValue({
+        public_id: 'pub-1',
+        name: 'Ana',
+        email: 'ana@example.com',
+      });
+      const saveSpy = vi
+        .spyOn(UserModel, 'saveVerificationTokenWithCooldown')
+        .mockResolvedValue(true);
+      const emailSpy = vi
+        .spyOn(EmailService, 'sendVerificationEmail')
+        .mockResolvedValue();
+
+      const result = await AuthService.resendVerification(null, 'ana@example.com');
+
+      expect(result).toBe(true);
+      expect(findSpy).toHaveBeenCalledWith({ email: 'ana@example.com' });
+      expect(saveSpy).toHaveBeenCalledWith(
+        'ana@example.com',
+        expect.stringMatching(/^[a-f0-9]{64}$/),
+        expect.any(Date),
+        60
+      );
+      expect(emailSpy).toHaveBeenCalledWith(
+        'ana@example.com',
+        expect.stringMatching(/^[a-f0-9]{64}$/)
+      );
+    });
+
+    it('returns false and skips sending email when cooldown is active or user is already verified', async () => {
+      vi.spyOn(UserModel, 'findUserByEmail').mockResolvedValue({
+        public_id: 'pub-1',
+        name: 'Ana',
+        email: 'ana@example.com',
+      });
+      vi.spyOn(UserModel, 'saveVerificationTokenWithCooldown').mockResolvedValue(false);
+      const emailSpy = vi.spyOn(EmailService, 'sendVerificationEmail');
+
+      expect(await AuthService.resendVerification(null, 'ana@example.com')).toBe(false);
+      expect(emailSpy).not.toHaveBeenCalled();
     });
   });
 
   describe('requestPasswordReset', () => {
-    it('sends recovery email when user email exists and skips sending when it does not', async () => {
-      vi.spyOn(UserModel, 'saveResetToken')
+    it('sends recovery email when savePasswordResetWithCooldown succeeds and skips sending when it does not', async () => {
+      const saveSpy = vi
+        .spyOn(UserModel, 'savePasswordResetWithCooldown')
         .mockResolvedValueOnce(true)
         .mockResolvedValueOnce(false);
       const emailSpy = vi
@@ -309,6 +376,12 @@ describe('AuthService', () => {
         .mockResolvedValue();
 
       expect(await AuthService.requestPasswordReset('ana@example.com')).toBe(true);
+      expect(saveSpy).toHaveBeenCalledWith(
+        'ana@example.com',
+        expect.stringMatching(/^[a-f0-9]{64}$/),
+        expect.any(Date),
+        60
+      );
       expect(emailSpy).toHaveBeenCalledTimes(1);
 
       expect(await AuthService.requestPasswordReset('missing@example.com')).toBe(false);

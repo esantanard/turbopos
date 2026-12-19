@@ -77,8 +77,18 @@ export default class AuthValidator {
         token
     })
     static resendVerification = Joi.object({
-        token
-    })
+        token: Joi.string()
+            .hex()
+            .length(64)
+            .optional()
+            .messages({
+                "string.hex": "Token invalido",
+                "string.length": "Token invalido"
+            }),
+        email: Joi.string().trim().lowercase().max(254).email().optional().messages({
+            "string.email": "El correo no es válido",
+        })
+    }).xor('token', 'email')
     static verifyRecoverToken = Joi.object({
         token
     })

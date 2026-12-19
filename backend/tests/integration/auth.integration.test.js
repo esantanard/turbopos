@@ -36,6 +36,7 @@ function createAuthFakeStore() {
           password: hashedPassword,
           email_verification_token: tokenHash,
           token_expires_at: tokenExpirationAt,
+          token_sent_at: new Date(),
           email_verified_at: null,
         });
         return { public_id };
@@ -88,6 +89,40 @@ function createAuthFakeStore() {
       }
     );
 
+    vi.spyOn(UserModel, 'saveVerificationTokenWithCooldown').mockImplementation(
+      async (email, tokenHash, tokenExpirationAt, cooldownSeconds = 60) => {
+        const u = users.find((item) => item.email === email);
+        if (!u || u.email_verified_at !== null) return false;
+        if (
+          u.token_sent_at &&
+          Date.now() - new Date(u.token_sent_at).getTime() < cooldownSeconds * 1000
+        ) {
+          return false;
+        }
+        u.email_verification_token = tokenHash;
+        u.token_expires_at = tokenExpirationAt;
+        u.token_sent_at = new Date();
+        return true;
+      }
+    );
+
+    vi.spyOn(UserModel, 'savePasswordResetWithCooldown').mockImplementation(
+      async (email, tokenHash, tokenExpirationAt, cooldownSeconds = 60) => {
+        const u = users.find((item) => item.email === email);
+        if (!u) return false;
+        if (
+          u.token_sent_at &&
+          Date.now() - new Date(u.token_sent_at).getTime() < cooldownSeconds * 1000
+        ) {
+          return false;
+        }
+        u.email_verification_token = tokenHash;
+        u.token_expires_at = tokenExpirationAt;
+        u.token_sent_at = new Date();
+        return true;
+      }
+    );
+
     vi.spyOn(UserModel, 'resetPassword').mockImplementation(async (userId, hashedPassword) => {
       const u = users.find((item) => item.id === userId);
       if (!u) return false;
@@ -106,7 +141,7 @@ function createAuthFakeStore() {
           token_hash: tokenHash,
           family_id: familyId,
           expires_at: expiresAt,
-          revoke_at: null,
+          revoked_at: null,
           replaced_by_id: null,
           user_agent: userAgent,
           ip,
@@ -142,10 +177,10 @@ function createAuthFakeStore() {
         const row = refreshTokens.find((item) => item.id === currentId);
         if (!row) return { status: 'missing' };
 
-        if (row.revoke_at) {
+        if (row.revoked_at) {
           if (!row.replaced_by_id) return { status: 'revoked' };
           const revokedSecondsAgo = Math.floor(
-            (Date.now() - new Date(row.revoke_at).getTime()) / 1000
+            (Date.now() - new Date(row.revoked_at).getTime()) / 1000
           );
           if (revokedSecondsAgo < graceSeconds) {
             return { status: 'race' };
@@ -154,7 +189,7 @@ function createAuthFakeStore() {
         }
 
         if (new Date(row.expires_at).getTime() <= Date.now()) {
-          row.revoke_at = new Date();
+          row.revoked_at = new Date();
           return { status: 'expired' };
         }
 
@@ -165,37 +200,37 @@ function createAuthFakeStore() {
           token_hash: tokenHash,
           family_id: familyId,
           expires_at: expiresAt,
-          revoke_at: null,
+          revoked_at: null,
           replaced_by_id: null,
           user_agent: userAgent,
           ip,
         });
 
-        row.revoke_at = new Date();
+        row.revoked_at = new Date();
         row.replaced_by_id = newId;
         return { status: 'ok', id: newId };
       }
     );
 
     vi.spyOn(RefreshTokensModel, 'revoke').mockImplementation(async (id) => {
-      const row = refreshTokens.find((item) => item.id === id && !item.revoke_at);
+      const row = refreshTokens.find((item) => item.id === id && !item.revoked_at);
       if (!row) return false;
-      row.revoke_at = new Date();
+      row.revoked_at = new Date();
       return true;
     });
 
     vi.spyOn(RefreshTokensModel, 'revokeFamily').mockImplementation(async (familyId) => {
       for (const row of refreshTokens) {
-        if (row.family_id === familyId && !row.revoke_at) {
-          row.revoke_at = new Date();
+        if (row.family_id === familyId && !row.revoked_at) {
+          row.revoked_at = new Date();
         }
       }
     });
 
     vi.spyOn(RefreshTokensModel, 'revokeAllForUser').mockImplementation(async (userId) => {
       for (const row of refreshTokens) {
-        if (row.user_id === userId && !row.revoke_at) {
-          row.revoke_at = new Date();
+        if (row.user_id === userId && !row.revoked_at) {
+          row.revoked_at = new Date();
         }
       }
     });
@@ -317,22 +352,52 @@ describe('Auth API integration', () => {
       expect(unknownRes.body.message).toBe('Enlace invalido o expirado');
     });
 
-    it('resends verification email for unverified user and rejects unknown token', async () => {
+    it('resends verification email by token after cooldown, validates XOR payload, and avoids enumeration', async () => {
       await request(app).post('/api/v1/auth/register').send(validUser);
       await waitMicrotaskTick();
       const firstToken = extractLastEmailToken();
+      const expectedMessage = 'Si exite un correo en nuestro sistema, recibirás un correo';
 
-      const badResend = await request(app)
+      const emptyRes = await request(app)
+        .post('/api/v1/auth/resend-verification')
+        .send({});
+      expect(emptyRes.status).toBe(400);
+
+      const bothRes = await request(app)
+        .post('/api/v1/auth/resend-verification')
+        .send({ token: firstToken, email: validUser.email });
+      expect(bothRes.status).toBe(400);
+
+      const emailsBefore = sentEmails.length;
+
+      const unknownResend = await request(app)
         .post('/api/v1/auth/resend-verification')
         .send({ token: 'e'.repeat(64) });
-      expect(badResend.status).toBe(400);
+      expect(unknownResend.status).toBe(200);
+      expect(unknownResend.body).toEqual({ ok: true, message: expectedMessage });
+      await waitMicrotaskTick();
+      expect(sentEmails).toHaveLength(emailsBefore);
+
+      // Within the 60s cooldown right after registration, no email is sent
+      const cooldownResend = await request(app)
+        .post('/api/v1/auth/resend-verification')
+        .send({ token: firstToken });
+      expect(cooldownResend.status).toBe(200);
+      expect(cooldownResend.body).toEqual({ ok: true, message: expectedMessage });
+      await waitMicrotaskTick();
+      expect(sentEmails).toHaveLength(emailsBefore);
+
+      // After cooldown expires, a new verification email is sent
+      store.users[0].token_sent_at = new Date(Date.now() - 61_000);
 
       const okResend = await request(app)
         .post('/api/v1/auth/resend-verification')
         .send({ token: firstToken });
       expect(okResend.status).toBe(200);
-      expect(okResend.body).toEqual({ ok: true, message: 'Email enviado con exito' });
+      expect(okResend.body).toEqual({ ok: true, message: expectedMessage });
 
+      await waitMicrotaskTick();
+      expect(sentEmails).toHaveLength(emailsBefore + 1);
       const secondToken = extractLastEmailToken();
       expect(secondToken).toMatch(/^[a-f0-9]{64}$/);
       expect(secondToken).not.toBe(firstToken);
@@ -341,6 +406,43 @@ describe('Auth API integration', () => {
         .get('/api/v1/auth/verify')
         .query({ token: secondToken });
       expect(verifyRes.status).toBe(200);
+    });
+
+    it('resends verification email by email only for unverified users after cooldown', async () => {
+      await request(app).post('/api/v1/auth/register').send(validUser);
+      await waitMicrotaskTick();
+      const firstToken = extractLastEmailToken();
+      const emailsBefore = sentEmails.length;
+      const expectedMessage = 'Si exite un correo en nuestro sistema, recibirás un correo';
+
+      store.users[0].token_sent_at = new Date(Date.now() - 61_000);
+
+      const resendRes = await request(app)
+        .post('/api/v1/auth/resend-verification')
+        .send({ email: validUser.email });
+      expect(resendRes.status).toBe(200);
+      expect(resendRes.body).toEqual({ ok: true, message: expectedMessage });
+
+      await waitMicrotaskTick();
+      expect(sentEmails).toHaveLength(emailsBefore + 1);
+      const secondToken = extractLastEmailToken();
+      expect(secondToken).toMatch(/^[a-f0-9]{64}$/);
+      expect(secondToken).not.toBe(firstToken);
+
+      const verifyRes = await request(app)
+        .get('/api/v1/auth/verify')
+        .query({ token: secondToken });
+      expect(verifyRes.status).toBe(200);
+
+      // Once verified, even after cooldown expires, no verification email is sent
+      store.users[0].token_sent_at = new Date(Date.now() - 61_000);
+      const afterVerifyResend = await request(app)
+        .post('/api/v1/auth/resend-verification')
+        .send({ email: validUser.email });
+      expect(afterVerifyResend.status).toBe(200);
+      expect(afterVerifyResend.body).toEqual({ ok: true, message: expectedMessage });
+      await waitMicrotaskTick();
+      expect(sentEmails).toHaveLength(emailsBefore + 1);
     });
   });
 
@@ -457,7 +559,7 @@ describe('Auth API integration', () => {
       expect(raceRes.headers['set-cookie']).toBeUndefined();
 
       // 3. Replay outside grace window -> 401 REFRESH_TOKEN_REUSED, clears cookies, and revokes whole family
-      store.refreshTokens[0].revoke_at = new Date(Date.now() - 20_000);
+      store.refreshTokens[0].revoked_at = new Date(Date.now() - 20_000);
 
       const reusedRes = await request(app)
         .post('/api/v1/auth/refresh-token')
@@ -535,7 +637,7 @@ describe('Auth API integration', () => {
   });
 
   describe('Password recovery and reset', () => {
-    it('POST /api/v1/auth/recover validates email and avoids user enumeration', async () => {
+    it('POST /api/v1/auth/recover validates email, enforces cooldown, and avoids user enumeration', async () => {
       await registerAndVerifyUser();
       const emailsBefore = sentEmails.length;
 
@@ -543,6 +645,17 @@ describe('Auth API integration', () => {
         .post('/api/v1/auth/recover')
         .send({ email: 'bad' });
       expect(invalidRes.status).toBe(400);
+
+      // Within 60s cooldown right after registration, no email is sent
+      const cooldownRes = await request(app)
+        .post('/api/v1/auth/recover')
+        .send({ email: validUser.email });
+      expect(cooldownRes.status).toBe(200);
+      expect(cooldownRes.body.ok).toBe(true);
+      await waitMicrotaskTick();
+      expect(sentEmails.length).toBe(emailsBefore);
+
+      store.users[0].token_sent_at = new Date(Date.now() - 61_000);
 
       const unknownRes = await request(app)
         .post('/api/v1/auth/recover')
@@ -559,6 +672,15 @@ describe('Auth API integration', () => {
       expect(existingRes.body.message).toBe(unknownRes.body.message);
       await waitMicrotaskTick();
       expect(sentEmails.length).toBe(emailsBefore + 1);
+
+      // Immediate second request is suppressed by cooldown
+      const suppressedRes = await request(app)
+        .post('/api/v1/auth/recover')
+        .send({ email: validUser.email });
+      expect(suppressedRes.status).toBe(200);
+      expect(suppressedRes.body.message).toBe(unknownRes.body.message);
+      await waitMicrotaskTick();
+      expect(sentEmails.length).toBe(emailsBefore + 1);
     });
 
     it('validates recover token via GET /api/v1/auth/recover and resets password + revokes active sessions', async () => {
@@ -569,6 +691,7 @@ describe('Auth API integration', () => {
       });
       const activeRefresh = extractCookieValue(loginRes.headers['set-cookie'], 'refresh_token');
 
+      store.users[0].token_sent_at = new Date(Date.now() - 61_000);
       await request(app).post('/api/v1/auth/recover').send({ email: validUser.email });
       await waitMicrotaskTick();
       const recoverToken = extractLastEmailToken();

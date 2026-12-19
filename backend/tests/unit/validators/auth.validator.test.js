@@ -146,10 +146,9 @@ describe('AuthValidator', () => {
     });
   });
 
-  describe('verify, resendVerification, and verifyRecoverToken', () => {
+  describe('verify and verifyRecoverToken', () => {
     it.each([
       ['verify', AuthValidator.verify],
-      ['resendVerification', AuthValidator.resendVerification],
       ['verifyRecoverToken', AuthValidator.verifyRecoverToken],
     ])('%s accepts 64-char hex token and rejects invalid ones', (_name, schema) => {
       expect(schema.validate({ token: VALID_TOKEN }).error).toBeUndefined();
@@ -157,6 +156,49 @@ describe('AuthValidator', () => {
       expect(schema.validate({ token: '' }).error.details[0].message).toBe('Token requerido');
       expect(schema.validate({ token: 'g'.repeat(64) }).error.details[0].message).toBe('Token invalido');
       expect(schema.validate({ token: 'a'.repeat(63) }).error.details[0].message).toBe('Token invalido');
+    });
+  });
+
+  describe('resendVerification', () => {
+    it('accepts a valid 64-char hex token', () => {
+      expect(AuthValidator.resendVerification.validate({ token: VALID_TOKEN }).error).toBeUndefined();
+    });
+
+    it('accepts and normalizes email', () => {
+      const { error, value } = AuthValidator.resendVerification.validate({
+        email: '  Ana@Example.COM ',
+      });
+
+      expect(error).toBeUndefined();
+      expect(value).toEqual({ email: 'ana@example.com' });
+    });
+
+    it('rejects empty payload without token or email', () => {
+      const { error } = AuthValidator.resendVerification.validate({});
+      expect(error).toBeDefined();
+    });
+
+    it('rejects payload containing both token and email', () => {
+      const { error } = AuthValidator.resendVerification.validate({
+        token: VALID_TOKEN,
+        email: 'ana@example.com',
+      });
+      expect(error).toBeDefined();
+    });
+
+    it('rejects invalid token values', () => {
+      expect(AuthValidator.resendVerification.validate({ token: '' }).error).toBeDefined();
+      expect(
+        AuthValidator.resendVerification.validate({ token: 'g'.repeat(64) }).error.details[0].message
+      ).toBe('Token invalido');
+      expect(
+        AuthValidator.resendVerification.validate({ token: 'a'.repeat(63) }).error.details[0].message
+      ).toBe('Token invalido');
+    });
+
+    it('rejects invalid email format', () => {
+      const { error } = AuthValidator.resendVerification.validate({ email: 'bad' });
+      expect(error.details[0].message).toBe('El correo no es válido');
     });
   });
 

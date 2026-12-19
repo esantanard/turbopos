@@ -43,7 +43,7 @@ export default class RefreshTokensModel {
             await conn.beginTransaction();
 
             const [rows] = await conn.execute(
-                'SELECT id, revoke_at, replaced_by_id, expires_at, TIMESTAMPDIFF(SECOND, revoke_at, NOW()) AS revoked_seconds_ago FROM refresh_tokens WHERE id = ? FOR UPDATE', [currentId]
+                'SELECT id, revoked_at, replaced_by_id, expires_at, TIMESTAMPDIFF(SECOND, revoked_at, NOW()) AS revoked_seconds_ago FROM refresh_tokens WHERE id = ? FOR UPDATE', [currentId]
             );
 
             const row = rows[0];
@@ -54,7 +54,7 @@ export default class RefreshTokensModel {
             }
 
             //Caso 2: El token ya fue revocado
-            if (row.revoke_at) {
+            if (row.revoked_at) {
                 await conn.rollback();
 
                 if (!row.replaced_by_id) {
@@ -69,7 +69,7 @@ export default class RefreshTokensModel {
             }
 
             if (new Date(row.expires_at).getTime() <= Date.now()) {
-                await conn.execute('UPDATE refresh_tokens SET revoke_at = NOW() WHERE id = ?', [currentId])
+                await conn.execute('UPDATE refresh_tokens SET revoked_at = NOW() WHERE id = ?', [currentId])
 
                 await conn.commit();
 
@@ -81,7 +81,7 @@ export default class RefreshTokensModel {
                 [userId, tokenHash, familyId, expiresAt, sanitizeUserAgent(userAgent), sanitizeIp(ip)]
             );
 
-            await conn.execute('UPDATE refresh_tokens SET revoke_at = NOW(), replaced_by_id = ? WHERE id = ?', [insert.insertId, currentId]);
+            await conn.execute('UPDATE refresh_tokens SET revoked_at = NOW(), replaced_by_id = ? WHERE id = ?', [insert.insertId, currentId]);
 
             await conn.commit();
             return { status: 'ok', id: insert.insertId };
@@ -94,20 +94,20 @@ export default class RefreshTokensModel {
     }
 
     static revoke = async (id) => {
-        const [result] = await pool.execute('UPDATE refresh_tokens SET revoke_at = NOW() WHERE id = ? AND revoke_at IS NULL', [id]);
+        const [result] = await pool.execute('UPDATE refresh_tokens SET revoked_at = NOW() WHERE id = ? AND revoked_at IS NULL', [id]);
 
         return result.affectedRows > 0;
     }
 
     static revokeFamily = async (familyId) => {
-        await pool.execute('UPDATE refresh_tokens SET revoke_at = NOW() WHERE family_id = ? AND revoke_at IS NULL', [familyId]);
+        await pool.execute('UPDATE refresh_tokens SET revoked_at = NOW() WHERE family_id = ? AND revoked_at IS NULL', [familyId]);
     }
 
     static revokeAllForUser = async (userId) => {
-        await pool.execute('UPDATE refresh_tokens SET revoke_at = NOW() WHERE user_id = ? AND revoke_at IS NULL', [userId]);
+        await pool.execute('UPDATE refresh_tokens SET revoked_at = NOW() WHERE user_id = ? AND revoked_at IS NULL', [userId]);
     }
 
     static deleteExpired = async () => {
-        await pool.execute('DELETE FROM refresh_tokens WHERE expires_at < NOW() - INTERVAL 7 DAY OR revoke_at < NOW() - INTERVAL 7 DAY');
+        await pool.execute('DELETE FROM refresh_tokens WHERE expires_at < NOW() - INTERVAL 7 DAY OR revoked_at < NOW() - INTERVAL 7 DAY');
     }
 }

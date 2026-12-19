@@ -15,6 +15,16 @@ describe('System and HTTP error handling', () => {
     expect(Date.parse(res.body.timestamp)).not.toBeNaN();
   });
 
+  it('sets Helmet security headers and hides x-powered-by', async () => {
+    const app = createApp();
+
+    const res = await request(app).get('/health');
+
+    expect(res.headers['x-content-type-options']).toBe('nosniff');
+    expect(res.headers['x-dns-prefetch-control']).toBe('off');
+    expect(res.headers['x-powered-by']).toBeUndefined();
+  });
+
   it('returns 404 ROUTE_NOT_FOUND for unknown routes', async () => {
     const app = createApp();
 

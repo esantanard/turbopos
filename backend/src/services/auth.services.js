@@ -10,6 +10,7 @@ import RefreshTokensModel from '../models/refreshTokens.models.js';
 const ACCESS_TOKEN_TTL = '15m'
 const REFRESH_TOKEN_DAYS = 30;
 const REFRESH_REUSE_GRACE_SECONDS = 15;
+const EMAIL_RESEND_TOKEN_COOLDOWN = 60;
 
 export default class AuthService {
     static async login(email, password, meta = {}) {
@@ -118,7 +119,7 @@ export default class AuthService {
 
         const session = await RefreshTokensModel.findByHash(hashToken(refreshToken));
 
-        if (session && !session.revoke_at) {
+        if (session && !session.revoked_at) {
             await RefreshTokensModel.revoke(session.id);
         }
     }
@@ -161,9 +162,15 @@ export default class AuthService {
         return updated
     }
 
-    static async resendVerification(rawToken) {
-        const tokenHashed = hashToken(rawToken);
-        const user = await UserModel.findUnverifiedUserByToken(tokenHashed);
+    static async resendVerification(rawToken, email) {
+        let user = {};
+
+        if (rawToken) {
+            const tokenHashed = hashToken(rawToken);
+            user = await UserModel.findUnverifiedUserByToken(tokenHashed);
+        } else {
+            user = await UserModel.findUserByEmail({ email })
+        }
 
         if (!user) {
             return false
@@ -171,16 +178,13 @@ export default class AuthService {
 
         const { token, tokenHash, tokenExpirationAt } = generateToken();
 
-        const result = await UserModel.saveResetToken(user.email, tokenHash, tokenExpirationAt);
+        const result = await UserModel.saveVerificationTokenWithCooldown(user.email, tokenHash, tokenExpirationAt, EMAIL_RESEND_TOKEN_COOLDOWN);
 
         if (result) {
-            void await EmailService.sendVerificationEmail(user.email, token).catch((err) => {
+            void EmailService.sendVerificationEmail(user.email, token).catch((err) => {
                 console.log('[auth] Email de verificacion no pudo ser enviado')
             })
-
         }
-
-
         return result;
     }
 
@@ -188,7 +192,9 @@ export default class AuthService {
     static async requestPasswordReset(email) {
         const { token, tokenHash, tokenExpirationAt } = generateToken();
 
-        const result = await UserModel.saveResetToken(email, tokenHash, tokenExpirationAt);
+        //const result = await UserModel.saveResetToken(email, tokenHash, tokenExpirationAt);
+        const result = await UserModel.savePasswordResetWithCooldown(email, tokenHash, tokenExpirationAt, EMAIL_RESEND_TOKEN_COOLDOWN);
+
 
         if (result) {
             void EmailService.sendRecoverAccess(email, token).catch((err) => {
