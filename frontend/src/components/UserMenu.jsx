@@ -74,7 +74,7 @@ export default function UserMenu() {
         <div
           role="menu"
           aria-label="Opciones de sesión"
-          className="absolute right-0 mt-gutter-xs w-64 rounded-md border border-light-outline-variant bg-light-surface-container-lowest dark:border-dark-outline-variant dark:bg-dark-surface-container-low shadow-lg z-30 overflow-hidden"
+          className="absolute right-0 max-sm:left-0 mt-gutter-xs w-64 rounded-md border border-light-outline-variant bg-light-surface-container-lowest dark:border-dark-outline-variant dark:bg-dark-surface-container-low shadow-lg z-30 overflow-hidden"
         >
           <div className="px-gutter-md py-gutter-sm border-b border-light-outline-variant dark:border-dark-outline-variant flex items-center gap-gutter-sm">
             <div className="w-9 h-9 rounded-full bg-light-secondary-container text-light-on-secondary-container dark:bg-dark-secondary-container dark:text-dark-on-secondary-container flex items-center justify-center shrink-0">

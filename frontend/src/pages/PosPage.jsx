@@ -120,7 +120,7 @@ export default function PosPage() {
           </div>
           <div className="flex flex-col">
             <span className="font-headline text-title-lg text-light-on-surface dark:text-dark-on-surface">
-              HidraMax POS
+              TurboPOS
             </span>
             <span className="font-body text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
               Caja 01 · {user?.name || 'Sin sesión'}

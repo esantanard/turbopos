@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
+import Logo from '../components/Logo.jsx';
 import ThemeToggle from '../components/ThemeToggle.jsx';
 import { resetPasswordRequest, verifyRecoverTokenRequest } from '../services/auth.service.js';
 
@@ -209,21 +210,7 @@ export default function ResetPasswordPage({ onResetPassword, onBackToLogin }) {
 
       <main className="w-full max-w-md flex flex-col gap-gutter-lg">
         {/* Brand Header */}
-        <header className="flex flex-col items-center gap-gutter-sm text-center">
-          <div className="w-12 h-12 rounded-md bg-light-primary text-light-on-primary dark:bg-dark-primary-container dark:text-dark-on-primary-container flex items-center justify-center transition-colors duration-state-change ease-state-change">
-            <span className="material-symbols-outlined text-[26px]" aria-hidden="true">
-              local_drink
-            </span>
-          </div>
-          <div className="flex flex-col gap-gutter-xs">
-            <span className="font-headline text-headline-md text-light-on-surface dark:text-dark-on-surface">
-              HidraMax POS
-            </span>
-            <span className="font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant">
-              Control de mostrador y punto de venta
-            </span>
-          </div>
-        </header>
+        <Logo />
 
         {/* Auth Card */}
         <section className="p-gutter-xl rounded-lg bg-light-surface-container-lowest border border-light-outline-variant dark:bg-dark-surface-container-low dark:border-dark-outline-variant flex flex-col gap-gutter-lg transition-colors duration-state-change ease-state-change">

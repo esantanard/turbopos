@@ -120,6 +120,9 @@ async function postJson(path, payload, fallbackErrorMessage) {
           : fallbackErrorMessage),
     );
     error.status = response.status;
+    if (typeof data?.code === 'string' && data.code) {
+      error.code = data.code;
+    }
     if (fieldErrors) {
       error.errors = fieldErrors;
     }
@@ -330,12 +333,20 @@ export function resetPasswordRequest({ token, password }) {
 }
 
 /**
- * Requests a new verification email using an existing token via POST /api/v1/auth/resend-verification.
+ * Requests a new verification email via POST /api/v1/auth/resend-verification
+ * using either an existing token or an email address.
  */
-export function resendVerificationRequest(token) {
+export function resendVerificationRequest(params) {
+  const payload =
+    typeof params === 'string'
+      ? { token: params }
+      : params?.token
+        ? { token: params.token }
+        : { email: params?.email };
+
   return postJson(
     '/api/v1/auth/resend-verification',
-    { token },
+    payload,
     'No se pudo reenviar el correo de verificación.',
   );
 }

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router';
+import Logo from '../components/Logo.jsx';
 import ThemeToggle from '../components/ThemeToggle.jsx';
 import { useAuth } from '../hooks/useAuth.js';
 import { loginRequest } from '../services/auth.service.js';
@@ -120,11 +121,15 @@ export default function LoginPage({ onLogin, onForgotPassword, onCreateAccount }
           setStatus({
             type: 'error',
             message: otherMessages[0],
+            code: error?.code ?? null,
+            ...(error?.code === 'EMAIL_NOT_VERIFIED' ? { email: trimmedEmail } : {}),
           });
         } else if (Object.keys(nextFieldErrors).length === 0) {
           setStatus({
             type: 'error',
             message: error.message || 'Ocurrió un error al iniciar sesión.',
+            code: error?.code ?? null,
+            ...(error?.code === 'EMAIL_NOT_VERIFIED' ? { email: trimmedEmail } : {}),
           });
         }
       } else {
@@ -132,6 +137,8 @@ export default function LoginPage({ onLogin, onForgotPassword, onCreateAccount }
         setStatus({
           type: 'error',
           message: error.message || 'Ocurrió un error al iniciar sesión.',
+          code: error?.code ?? null,
+          ...(error?.code === 'EMAIL_NOT_VERIFIED' ? { email: trimmedEmail } : {}),
         });
       }
     } finally {
@@ -161,21 +168,7 @@ export default function LoginPage({ onLogin, onForgotPassword, onCreateAccount }
 
       <main className="w-full max-w-md flex flex-col gap-gutter-lg">
         {/* Brand Header */}
-        <header className="flex flex-col items-center gap-gutter-sm text-center">
-          <div className="w-12 h-12 rounded-md bg-light-primary text-light-on-primary dark:bg-dark-primary-container dark:text-dark-on-primary-container flex items-center justify-center transition-colors duration-state-change ease-state-change">
-            <span className="material-symbols-outlined text-[26px]" aria-hidden="true">
-              local_drink
-            </span>
-          </div>
-          <div className="flex flex-col gap-gutter-xs">
-            <span className="font-headline text-headline-md text-light-on-surface dark:text-dark-on-surface">
-              HidraMax POS
-            </span>
-            <span className="font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant">
-              Control de mostrador y punto de venta
-            </span>
-          </div>
-        </header>
+        <Logo />
 
         {/* Auth Card */}
         <section className="p-gutter-xl rounded-lg bg-light-surface-container-lowest border border-light-outline-variant dark:bg-dark-surface-container-low dark:border-dark-outline-variant flex flex-col gap-gutter-lg transition-colors duration-state-change ease-state-change">
@@ -344,7 +337,7 @@ export default function LoginPage({ onLogin, onForgotPassword, onCreateAccount }
 
             {/* Inline Status Message */}
             {status && (
-              <p
+              <div
                 role="alert"
                 className={
                   status.type === 'error'
@@ -352,8 +345,17 @@ export default function LoginPage({ onLogin, onForgotPassword, onCreateAccount }
                     : 'px-gutter-md py-gutter-sm rounded-md bg-success-container text-on-success-container dark:bg-on-success-container dark:text-success-container font-body text-body-md'
                 }
               >
-                {status.message}
-              </p>
+                <p className='inline-flex mr-3'>{status.message}</p>
+                {status.code === 'EMAIL_NOT_VERIFIED' && (
+                  <Link
+                    to="/auth/verify"
+                    state={{ email: status.email }}
+                    className="mt-1 inline-flex font-label text-label-lg underline"
+                  >
+                    ¿No recibiste el correo?
+                  </Link>
+                )}
+              </div>
             )}
 
             {/* Submit Button */}
@@ -372,7 +374,7 @@ export default function LoginPage({ onLogin, onForgotPassword, onCreateAccount }
           {/* Card Footer */}
           <footer className="pt-gutter-md border-t border-light-outline-variant dark:border-dark-outline-variant flex items-center justify-center gap-gutter-xs">
             <span className="font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant">
-              ¿Nuevo cajero en turno?
+              ¿Aún no tienes cuenta?
             </span>
             <Link
               to="/auth/register"
