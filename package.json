@@ -1,20 +1,49 @@
 {
   "name": "newpos",
   "version": "1.0.0",
-  "description": "",
-  "main": "index.js",
+  "private": true,
+  "description": "Sistema de Punto de Venta (POS) full-stack (TurboPOS) con backend en Express + MySQL y frontend en React + Vite.",
+  "type": "module",
   "workspaces": [
     "frontend",
     "backend"
   ],
-  "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1",
-    "test:back": "npm test --workspace=backend",
-    "front": "npm run dev --workspace=frontend",
-    "back": "npm run dev --workspace=backend"
+  "engines": {
+    "node": ">=20.6.0",
+    "npm": ">=10.0.0"
   },
-  "keywords": [],
-  "author": "",
-  "license": "ISC",
-  "type": "module"
+  "scripts": {
+    "back": "npm run dev --workspace=backend",
+    "front": "npm run dev --workspace=frontend",
+    "build": "npm run build --workspaces --if-present",
+    "build:front": "npm run build --workspace=frontend",
+    "preview:front": "npm run preview --workspace=frontend",
+    "lint": "npm run lint --workspaces --if-present",
+    "lint:front": "npm run lint --workspace=frontend",
+    "test": "npm test --workspaces --if-present",
+    "test:back": "npm test --workspace=backend",
+    "test:back:watch": "npm run test:watch --workspace=backend",
+    "check": "npm run lint && npm test && npm run build"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/esantanard/turbopos.git"
+  },
+  "bugs": {
+    "url": "https://github.com/esantanard/turbopos/issues"
+  },
+  "homepage": "https://github.com/esantanard/turbopos#readme",
+  "keywords": [
+    "pos",
+    "point-of-sale",
+    "turbopos",
+    "monorepo",
+    "express",
+    "mysql",
+    "react",
+    "vite",
+    "tailwindcss"
+  ],
+  "author": "esantanard",
+  "license": "ISC"
 }

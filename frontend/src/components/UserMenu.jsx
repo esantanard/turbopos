@@ -36,11 +36,6 @@ export default function UserMenu() {
     };
   }, [isOpen]);
 
-  const handleLogin = () => {
-    setIsOpen(false);
-    navigate('/auth/login');
-  };
-
   const handleLogout = async () => {
     if (!isAuthenticated || isLoggingOut) return;
 

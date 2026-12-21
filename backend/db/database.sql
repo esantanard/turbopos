@@ -31,6 +31,7 @@ CREATE TABLE tenants(
 CREATE TABLE users (
     id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
     public_id VARCHAR(36) UNIQUE NOT NULL,
+    tenant_id INT UNSIGNED NOT NULL,
     name VARCHAR(150) NOT NULL,
     email VARCHAR(60) UNIQUE NOT NULL,
     password VARCHAR(60) NOT NULL,
@@ -39,7 +40,6 @@ CREATE TABLE users (
     token_sent_at TIMESTAMP NULL DEFAULT NULL,
     email_verified_at TIMESTAMP NULL,
     registration_date TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    tenant_id INT UNSIGNED NOT NULL,
     KEY idx_users_tenant (tenant_id),
     CONSTRAINT fk_users_tenant
     FOREIGN KEY (tenant_id) REFERENCES tenants(id)
