@@ -23,6 +23,10 @@
     "test": "npm test --workspaces --if-present",
     "test:back": "npm test --workspace=backend",
     "test:back:watch": "npm run test:watch --workspace=backend",
+    "mobile": "npm --prefix mobile start",
+    "mobile:android": "npm --prefix mobile run android",
+    "mobile:ios": "npm --prefix mobile run ios",
+    "mobile:web": "npm --prefix mobile run web",
     "check": "npm run lint && npm test && npm run build"
   },
   "repository": {
