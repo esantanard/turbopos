@@ -5,9 +5,9 @@ description: "Sistema de diseño táctil y de alto contraste para puntos de vent
 
 ## Overview
 
-Turbo POS está diseñado para mostradores de alto volumen en depósitos y tiendas de suministros de bebidas (refrescos, agua purificada, isotónicos y ventas por caja o unidad). La interfaz prioriza la velocidad táctil en tablet, la legibilidad inmediata de precios, stock y totales numéricos, y una jerarquía limpia que separa el catálogo de productos del ticket de cobro.
+Turbo POS (**TurboPOS**) está diseñado para mostradores de alto volumen en depósitos y tiendas de suministros de bebidas (refrescos, agua purificada, isotónicos y ventas por caja o unidad). Opera como una **estación táctil fija en tablet (`768px`–`1024px`, `100dvh`) sin teclado físico**, priorizando la velocidad táctil, la legibilidad inmediata de precios, stock y totales numéricos, y la separación clara entre el catálogo de productos y el ticket de cobro. La marca unificada del producto es **TurboPOS** (sustituye el nombre previo *HidraMax POS*).
 
-El estilo visual combina un **Moderno Corporativo Limpio** con **Capas Tonales Suaves**: superficies frías y nítidas inspiradas en cámara fría, un azul glaciar saturado para acciones de cobro y un rojo carmesí reservado para alertas de inventario bajo, cancelaciones y diferencias en caja.
+El estilo visual combina un **Moderno Corporativo Limpio** con **Capas Tonales Suaves**: superficies frías y nítidas inspiradas en cámara fría, un azul glaciar saturado para acciones de cobro y un rojo carmesí reservado para alertas de inventario agotado, cancelaciones, anulaciones y diferencias en caja.
 
 ## Colors
 
@@ -171,7 +171,7 @@ typography:
 
 ## Layout & Spacing
 
-El sistema usa una retícula fluida de 12 columnas pensada para tablet táctil (`768px`–`1024px`) con soporte responsivo hacia escritorio y móvil. Las zonas de cobro mantienen objetivos táctiles amplios (mínimo `44px` de alto) y una escala estricta de `4px` / `8px` para que tarjetas de producto, filas de ticket y paneles de arqueo se alineen sin ruido visual.
+El sistema usa una **estación fija de `100dvh`** en tablet landscape y escritorio (`≥840px`), con encabezado fijo y desplazamiento interno independiente por panel para mantener siempre visibles las acciones críticas de cobro y cierre. En pantallas menores a `840px` apila los paneles manteniendo navegación accesible. Las zonas de cobro mantienen objetivos táctiles amplios (mínimo `44px × 44px`) y una escala estricta de `4px` / `8px` para que tarjetas de producto, filas de ticket y paneles de arqueo se alineen sin ruido visual.
 
 ```yaml
 spacing:
@@ -183,6 +183,21 @@ spacing:
   section: 40px
   page-margin: 20px
 ```
+
+### App Shell & Vistas
+
+- **Header compartido (`62px`):**
+  - Izquierda: logotipo **TurboPOS** con indicador de estado de turno en vivo (punto `success` cuando está abierto, `warning` cuando está cerrado) y subtítulo `Caja 01 · Turno 08:00 · <usuario>`.
+  - Centro: navegación segmentada (`min-h-[44px]`) entre **Cobro**, **Resumen** y **Cierre de caja**.
+  - Derecha: selector de tema claro/oscuro (`ThemeToggle`, `44×44px`) y avatar circular con iniciales (`UserMenu` con `id="user-btn"`, `44×44px`) que despliega datos de sesión y cierre de sesión.
+- **Vista `Cobro` (60% / 40%):**
+  - Izquierda (catálogo): barra de categorías táctiles con conteo de productos en vivo y disparador compacto `Buscar` que despliega un cajón de búsqueda/SKU bajo demanda; cuadrícula de 3 columnas (`≥1024px`) o 2 columnas (`768px`–`1023px`) con scroll interno.
+  - Derecha (ticket activo en 3 zonas fijas): cabecera (`Ticket actual`, folio `#T-XXXX`, piezas/líneas y `Vaciar`), lista scrollable de partidas y pie de pago anclado abajo (selector de método, sección de efectivo, resumen fiscal compacto, total y botón `Cobrar` de `54px`).
+- **Vista `Resumen`:**
+  - Franja superior de 4 métricas clave separadas por líneas de `1px` (sin tarjetas anidadas): *Ventas del turno*, *Ticket promedio*, *Cobros por método* (con barra proporcional horizontal) y *Alertas de stock*.
+  - Cuerpo en 2 columnas: *Historial de tickets* con filtros rápidos y drawer lateral de detalle (`Reimprimir` y `Anular ticket` en dos toques); columna derecha con *Más vendidos del turno* y *Reposición recomendada*.
+- **Vista `Cierre de caja`:**
+  - Reconciliación guiada en 2 columnas en una sola pantalla: conteo de efectivo (**Por denominación** con fila ancha `Monedas ($1 c/u)` o **Monto directo**) con `Total contado` fijo abajo; panel derecho con desglose de efectivo esperado, validación de lotes digitales (`Tarjeta` y `Transferencia`), banner de cuadre (*Caja cuadrada*, *Sobrante* o *Faltante* con chips rápidos de motivo) y acciones `Exportar corte` / `Confirmar cierre`.
 
 ## Elevation & Depth
 
@@ -222,6 +237,16 @@ motion:
     timingFunction: cubic-bezier(0.3, 0, 1, 1)
 ```
 
+## Tactile Interaction Patterns & Craft Rules
+
+- **Acoplamiento vivo Catálogo ↔ Ticket (movimiento firma):** las tarjetas presentes en el ticket activo muestran borde `2px` en `primary`, un tinte tonal sutil, badge `×N` en `Source Code Pro` en la esquina superior derecha y stock restante actualizado en tiempo real (`disp.` discreto para stock normal, pill ámbar `Quedan N` para `≤10`, y pill carmesí `Tope en ticket` / `Agotado` deshabilitando sobreventa).
+- **Bahías de cámara fría con respaldo visual:** las imágenes locales usan `object-contain` con relleno limpio; ante ausencia o error de carga (`onError`), se muestra automáticamente una ilustración SVG limpia según la presentación (`Unidad`, `Six-pack`, `Caja x24`) para evitar estados rotos.
+- **Piso táctil `≥44px`:** todos los controles interactivos —steppers `− / +` (con ícono `delete` cuando la cantidad es `1`), chips de categoría, botones de pago sin truncamiento (`Efectivo`, `Tarjeta`, `Transferencia`), billetes rápidos, switches de lote y botones de cierre— cumplen al menos `44px` de altura/área de toque; el CTA principal `Cobrar` usa `54px`.
+- **Numpad táctil inline:** tocar la cantidad en una línea del ticket, `Otro` en efectivo, el conteo de una denominación o el monto directo en arqueo abre un popover numérico táctil sin depender del teclado del sistema operativo (con límites de stock automáticos en partidas).
+- **Confirmación inline en dos toques:** las acciones destructivas o críticas (`Vaciar`, `Anular ticket`, `Confirmar cierre`) se arman en color carmesí durante `3.5s` al primer toque y se ejecutan al segundo toque, evitando modales de confirmación innecesarios.
+- **Flujo de efectivo y confirmación acotada al ticket:** al elegir `Efectivo` aparecen billetes rápidos dinámicos (`Exacto` + denominaciones redondeadas + `Otro`) y una banda en vivo de *Cambio a entregar* (`success-container`) o *Faltan* (`error-container`). Al cobrar, la confirmación ocupa únicamente el panel derecho con el cambio en grande; tocar cualquier producto del catálogo inicia de inmediato el siguiente folio.
+- **Disciplina de superficie:** evitar tarjetas anidadas (usar pasos tonales y líneas divisorias de `1px`), evitar kickers/eyebrows sobre encabezados, evitar barras laterales de color en cajas redondeadas y no usar emojis como íconos de interfaz (usar `Material Symbols Outlined` e ilustraciones SVG consistentes).
+
 ## Voice & Content Strategy
 
 - **Tono de voz:** Directo, operativo y claro. Sin tecnicismos innecesarios ni frases promocionales.
@@ -232,11 +257,15 @@ motion:
 
 ## Components
 
-Component implementations live as individual HTML sticker sheet files in
-`components/`. Each file contains the canonical, styled HTML components with
-`<!-- COMPONENT: name -->` comment markers. Read each file before use.
+La implementación viva de los componentes se encuentra en `frontend/src/components/`:
 
-- **Button** → `@components/button.html` — `button-primary`, `button-icon`, `button-with-icon`
-- **Card** → `@components/card.html` — `card-elevated`, `card-action`, `card-interactive`, `card-interactive-2`
-- **Input Field** → `@components/input-field.html` — `input-field-text`, `input-field-icon`
-- **Table** → `@components/table.html` — `table-standard`, `table-interactive`, `table-selectable`
+- **UserMenu** → `frontend/src/components/UserMenu.jsx` — avatar circular (`id="user-btn"`) con iniciales del cajero, dropdown de sesión (nombre, correo, caja/turno, rol, estado de sesión) y cierre de sesión.
+- **ThemeToggle** → `frontend/src/components/ThemeToggle.jsx` — alternancia entre tema claro y oscuro (`44×44px`).
+- **Logo** → `frontend/src/components/Logo.jsx` — marca **TurboPOS** compartida en las vistas de autenticación.
+- **POS (`frontend/src/components/pos/`):**
+  - `BeverageArtwork.jsx` — foto local `object-contain` con respaldo SVG automático (`bottle`, `water`, `sport`, `sixpack`, `crate`).
+  - `CobroView.jsx` — espacio dividido 60/40 con categorías, búsqueda colapsable, catálogo acoplado, ticket en 3 zonas, flujo de efectivo y confirmación post-cobro.
+  - `ResumenView.jsx` — franja de 4 KPIs, historial filtrable de tickets, ranking de más vendidos y reposición recomendada.
+  - `CierreView.jsx` — arqueo por denominación o monto directo, validación de lotes digitales, banner de cuadre y cierre en dos toques.
+  - `TactileNumpad.jsx` — teclado numérico popover para cantidades, efectivo recibido y conteo de caja.
+  - `TicketDetailDrawer.jsx` — drawer lateral de detalle de ticket con reimpresión y anulación en dos toques.
