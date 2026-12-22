@@ -48,6 +48,36 @@ describe('Rate limiter middleware integration', () => {
     });
   });
 
+  it('keeps authLimiter IP-scoped even when mobile clients send distinct X-Device-Id headers', async () => {
+    vi.spyOn(UserModel, 'findUserForLogin').mockResolvedValue(null);
+    const app = createApp();
+    const ip = '10.10.10.103';
+    const payload = {
+      email: 'mobile@example.com',
+      password: 'Password1!',
+    };
+
+    for (let i = 0; i < 5; i += 1) {
+      const res = await request(app)
+        .post('/api/v1/auth/login')
+        .set('X-Forwarded-For', ip)
+        .set('X-Client-Platform', 'mobile')
+        .set('X-Device-Id', `device_000${i}`)
+        .send(payload);
+      expect(res.status).toBe(401);
+    }
+
+    const blockedRes = await request(app)
+      .post('/api/v1/auth/login')
+      .set('X-Forwarded-For', ip)
+      .set('X-Client-Platform', 'mobile')
+      .set('X-Device-Id', 'device_9999')
+      .send(payload);
+
+    expect(blockedRes.status).toBe(429);
+    expect(blockedRes.body.code).toBe('TOO_MANY_REQUESTS');
+  });
+
   it('skips rate limiting on the Chrome DevTools well-known path', async () => {
     const app = createApp();
     const ip = '10.10.10.102';

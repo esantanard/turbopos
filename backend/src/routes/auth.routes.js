@@ -3,6 +3,7 @@ import AuthController from "../controllers/auth.controller.js";
 import validatorMiddleware from "../middlewares/validate.middleware.js";
 import AuthValidator from "../validators/auth.validator.js";
 import { AuthLimiter } from "../middlewares/limiter.middleware.js";
+import authMiddleware from "../middlewares/auth.middleware.js";
 
 const router = Router();
 
@@ -40,6 +41,7 @@ router.post("/auth/reset-password",
     AuthController.resetPassword
 );
 router.get("/auth/me",
+    authMiddleware,
     AuthController.me
 );
 router.post("/auth/refresh-token",

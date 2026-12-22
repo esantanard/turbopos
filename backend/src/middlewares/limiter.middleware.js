@@ -1,4 +1,6 @@
-import rateLimit from "express-rate-limit";
+import rateLimit, { ipKeyGenerator } from "express-rate-limit";
+
+const DEVICE_ID_PATTERN = /^[a-zA-Z0-9_-]{8,64}$/;
 
 const GLOBAL_LIMITER_OPTIONS = {
     windowMs: 15 * 60 * 1000,
@@ -9,9 +11,22 @@ const GLOBAL_LIMITER_OPTIONS = {
         (process.env.NODE_ENV === "test" && process.env.ENABLE_RATE_LIMIT_IN_TEST !== "true")
 }
 
+export function getMobileAwareKey(req) {
+    const ipKey = ipKeyGenerator(req.ip);
+    const platform = req.get('x-client-platform')?.trim().toLowerCase();
+    const deviceId = req.get('x-device-id')?.trim()
+
+    if (platform === 'mobile' && deviceId && DEVICE_ID_PATTERN.test(deviceId)) {
+        return `${ipKey}:dev:${deviceId}`;
+    }
+
+    return ipKey;
+}
+
 const limiter = rateLimit({
     ...GLOBAL_LIMITER_OPTIONS,
-    limit: 50,
+    limit: 120,
+    keyGenerator: getMobileAwareKey,
     message: {
         ok: false,
         code: 'TOO_MANY_REQUESTS',
@@ -22,6 +37,7 @@ const limiter = rateLimit({
 const authLimiter = (error) => rateLimit({
     ...GLOBAL_LIMITER_OPTIONS,
     limit: 5,
+    keyGenerator: (req) => ipKeyGenerator(req.ip),
     message: {
         ok: false,
         code: 'TOO_MANY_REQUESTS',

@@ -1,3 +1,4 @@
+import { extractBearerToken, isMobileClient } from "../middlewares/auth.middleware.js";
 import UserModel from "../models/users.models.js";
 import AuthService from "../services/auth.services.js";
 import AppError from "../utils/appError.js";
@@ -49,6 +50,17 @@ export default class AuthController {
             throw new AppError("Contraseña o correo incorrecto", 401);
         }
 
+        if (isMobileClient(req)) {
+            res.set("Cache-Control", "no-store");
+            return res.status(200).json({
+                ok: true,
+                message: "Ingreso exitoso",
+                user: result.user,
+                access_token: result.token,
+                refresh_token: result.refreshToken
+            })
+        }
+
         setSessionCookies(res, result)
 
         res.status(200).json({
@@ -59,22 +71,11 @@ export default class AuthController {
     }
 
     static me = async (req, res) => {
-
-        const token = req.cookies?.access_token;
-        if (!token) {
-            throw new AppError("No autenticado", 401);
-        }
-
-        const user = await AuthService.verifyJwtToken(token);
-        if (!user) {
-            throw new AppError("Sesión inválida o expirada", 401);
-        }
-
         res.set("Cache-Control", "no-store");
 
         return res.status(200).json({
             ok: true,
-            user
+            user: req.user
         });
 
     }
@@ -82,7 +83,16 @@ export default class AuthController {
     static refreshToken = async (req, res) => {
         res.set("Cache-Control", "no-store");
 
-        const refreshToken = req.cookies?.refresh_token;
+        const mobile = isMobileClient(req);
+        const rawBodyRefreshToken = req.body?.refresh_token ?? req.body?.refreshToken;
+        const bodyRefreshToken =
+            typeof rawBodyRefreshToken === 'string' && rawBodyRefreshToken.trim()
+                ? rawBodyRefreshToken.trim()
+                : null;
+
+        const refreshToken = mobile ?
+            (extractBearerToken(req) || bodyRefreshToken || req.cookies?.refresh_token) : (req.cookies?.refresh_token || extractBearerToken(req))
+
         if (!refreshToken) {
             throw new AppError('No autenticado', 401, { code: 'NO_REFRESH_TOKEN' });
         }
@@ -93,6 +103,17 @@ export default class AuthController {
         });
 
         if (result.status === 'ok') {
+            if (mobile) {
+                res.set("Cache-Control", "no-store");
+                return res.status(200).json({
+                    ok: true,
+                    message: "Ingreso exitoso",
+                    user: result.user,
+                    access_token: result.token,
+                    refresh_token: result.refreshToken
+                })
+            }
+
             setSessionCookies(res, result);
             return res.status(200).json({
                 ok: true,
@@ -104,7 +125,9 @@ export default class AuthController {
             throw new AppError('Sesión actualizada en otra solicitud', 409, { code: 'REFRESH_RACE' });
         }
 
-        clearSessionCookies(res);
+        if (!mobile) {
+            clearSessionCookies(res);
+        }
 
         if (result.status === 'reused') {
             throw new AppError('Sesión revocada por seguridad. Inicia sesión nuevamente.', 401, { code: 'REFRESH_TOKEN_REUSED' });
@@ -206,7 +229,14 @@ export default class AuthController {
     }
 
     static logout = async (req, res) => {
-        const refreshToken = req.cookies?.refresh_token;
+
+        const bodyRefreshToken =
+            typeof req.body?.refreshToken === 'string'
+                ? req.body?.refreshToken.trim()
+                : null;
+
+        const refreshToken = req.cookies?.refresh_token || extractBearerToken(req) || bodyRefreshToken;
+
         if (refreshToken) {
             await AuthService.revokeRefreshToken(refreshToken);
         }

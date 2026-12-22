@@ -12,7 +12,6 @@ CREATE TABLE tenants(
     address VARCHAR(255) NULL,
     logo_url VARCHAR(500) NULL,
     currency CHAR(3) NOT NULL DEFAULT 'DOP',
-    timezone VARCHAR(64) NOT NULL DEFAULT 'UTC',
     tax_rate DECIMAL(5,2) NOT NULL DEFAULT 0.00,
     owner_user_id INT UNSIGNED NULL,
     plan ENUM('free', 'starter', 'pro', 'enterprise') NOT NULL DEFAULT 'free',

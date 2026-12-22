@@ -758,4 +758,169 @@ describe('Auth API integration', () => {
       expect(res.body.message).toBe('Enlace invalido o expirado');
     });
   });
+
+  describe('Mobile client authentication (Bearer tokens)', () => {
+    it('logs in mobile client returning tokens in JSON without setting cookies', async () => {
+      const { publicId } = await registerAndVerifyUser();
+
+      const loginRes = await request(app)
+        .post('/api/v1/auth/login')
+        .set('X-Client-Platform', 'mobile')
+        .send({
+          email: validUser.email,
+          password: validUser.password,
+        });
+
+      expect(loginRes.status).toBe(200);
+      expect(loginRes.headers['cache-control']).toBe('no-store');
+      expect(loginRes.headers['set-cookie']).toBeUndefined();
+      expect(loginRes.body).toMatchObject({
+        ok: true,
+        message: 'Ingreso exitoso',
+        user: {
+          id: publicId,
+          name: validUser.name,
+          email: validUser.email,
+        },
+      });
+      expect(typeof loginRes.body.access_token).toBe('string');
+      expect(loginRes.body.access_token.length).toBeGreaterThan(0);
+      expect(typeof loginRes.body.refresh_token).toBe('string');
+      expect(loginRes.body.refresh_token.length).toBeGreaterThan(0);
+    });
+
+    it('authenticates GET /api/v1/auth/me with Bearer token and rejects invalid Bearer token', async () => {
+      const { publicId } = await registerAndVerifyUser();
+
+      const loginRes = await request(app)
+        .post('/api/v1/auth/login')
+        .set('X-Client-Platform', 'mobile')
+        .send({
+          email: validUser.email,
+          password: validUser.password,
+        });
+
+      const meRes = await request(app)
+        .get('/api/v1/auth/me')
+        .set('Authorization', `Bearer ${loginRes.body.access_token}`);
+
+      expect(meRes.status).toBe(200);
+      expect(meRes.headers['cache-control']).toBe('no-store');
+      expect(meRes.body).toEqual({
+        ok: true,
+        user: {
+          id: publicId,
+          name: validUser.name,
+          email: validUser.email,
+        },
+      });
+
+      const invalidMe = await request(app)
+        .get('/api/v1/auth/me')
+        .set('Authorization', 'Bearer invalid.jwt.token');
+
+      expect(invalidMe.status).toBe(401);
+    });
+
+    it('rotates refresh token via Bearer header, refresh_token body, and refreshToken body without cookies', async () => {
+      await registerAndVerifyUser();
+
+      const loginRes = await request(app)
+        .post('/api/v1/auth/login')
+        .set('X-Client-Platform', 'mobile')
+        .send({
+          email: validUser.email,
+          password: validUser.password,
+        });
+
+      const refresh1 = loginRes.body.refresh_token;
+
+      // 1. Rotate via Authorization: Bearer header
+      const headerRotate = await request(app)
+        .post('/api/v1/auth/refresh-token')
+        .set('X-Client-Platform', 'mobile')
+        .set('Authorization', `Bearer ${refresh1}`);
+
+      expect(headerRotate.status).toBe(200);
+      expect(headerRotate.headers['cache-control']).toBe('no-store');
+      expect(headerRotate.headers['set-cookie']).toBeUndefined();
+      expect(headerRotate.body.ok).toBe(true);
+      expect(typeof headerRotate.body.access_token).toBe('string');
+      const refresh2 = headerRotate.body.refresh_token;
+      expect(refresh2).toBeTruthy();
+      expect(refresh2).not.toBe(refresh1);
+
+      // 2. Rotate via JSON body { refresh_token }
+      const snakeBodyRotate = await request(app)
+        .post('/api/v1/auth/refresh-token')
+        .set('X-Client-Platform', 'mobile')
+        .send({ refresh_token: refresh2 });
+
+      expect(snakeBodyRotate.status).toBe(200);
+      expect(snakeBodyRotate.headers['set-cookie']).toBeUndefined();
+      const refresh3 = snakeBodyRotate.body.refresh_token;
+      expect(refresh3).toBeTruthy();
+      expect(refresh3).not.toBe(refresh2);
+
+      // 3. Rotate via JSON body { refreshToken }
+      const camelBodyRotate = await request(app)
+        .post('/api/v1/auth/refresh-token')
+        .set('X-Client-Platform', 'mobile')
+        .send({ refreshToken: refresh3 });
+
+      expect(camelBodyRotate.status).toBe(200);
+      expect(camelBodyRotate.headers['set-cookie']).toBeUndefined();
+      expect(camelBodyRotate.body.refresh_token).toBeTruthy();
+      expect(camelBodyRotate.body.refresh_token).not.toBe(refresh3);
+    });
+
+    it('returns 401 without set-cookie header on invalid, expired, and reused mobile refresh tokens', async () => {
+      await registerAndVerifyUser();
+
+      const loginRes = await request(app)
+        .post('/api/v1/auth/login')
+        .set('X-Client-Platform', 'mobile')
+        .send({
+          email: validUser.email,
+          password: validUser.password,
+        });
+      const refresh1 = loginRes.body.refresh_token;
+
+      // Invalid token
+      const invalidRes = await request(app)
+        .post('/api/v1/auth/refresh-token')
+        .set('X-Client-Platform', 'mobile')
+        .set('Authorization', `Bearer ${'0'.repeat(64)}`);
+      expect(invalidRes.status).toBe(401);
+      expect(invalidRes.body.code).toBe('REFRESH_TOKEN_INVALID');
+      expect(invalidRes.headers['set-cookie']).toBeUndefined();
+
+      // Rotate once, then simulate reuse outside grace window
+      const rotateRes = await request(app)
+        .post('/api/v1/auth/refresh-token')
+        .set('X-Client-Platform', 'mobile')
+        .set('Authorization', `Bearer ${refresh1}`);
+      expect(rotateRes.status).toBe(200);
+      store.refreshTokens[0].revoked_at = new Date(Date.now() - 20_000);
+
+      const reusedRes = await request(app)
+        .post('/api/v1/auth/refresh-token')
+        .set('X-Client-Platform', 'mobile')
+        .set('Authorization', `Bearer ${refresh1}`);
+      expect(reusedRes.status).toBe(401);
+      expect(reusedRes.body.code).toBe('REFRESH_TOKEN_REUSED');
+      expect(reusedRes.headers['set-cookie']).toBeUndefined();
+
+      // Expired token
+      store.refreshTokens[1].revoked_at = null;
+      store.refreshTokens[1].expires_at = new Date(Date.now() - 60_000);
+      const expiredRes = await request(app)
+        .post('/api/v1/auth/refresh-token')
+        .set('X-Client-Platform', 'mobile')
+        .send({ refresh_token: rotateRes.body.refresh_token });
+      expect(expiredRes.status).toBe(401);
+      expect(expiredRes.body.code).toBe('REFRESH_TOKEN_EXPIRED');
+      expect(expiredRes.headers['set-cookie']).toBeUndefined();
+    });
+  });
 });
