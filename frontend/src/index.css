@@ -212,3 +212,107 @@
   direction: ltr;
   vertical-align: middle;
 }
+
+.material-symbols-outlined.filled {
+  font-variation-settings: 'FILL' 1, 'wght' 500, 'GRAD' 0, 'opsz' 20;
+}
+
+::selection {
+  background-color: var(--color-light-secondary-container);
+  color: var(--color-light-on-surface);
+}
+
+.dark ::selection {
+  background-color: var(--color-dark-secondary-container);
+  color: var(--color-dark-on-surface);
+}
+
+.scroll-area {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(64, 71, 79, 0.25) transparent;
+}
+
+.dark .scroll-area {
+  scrollbar-color: rgba(192, 199, 209, 0.22) transparent;
+}
+
+.scroll-area::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+.scroll-area::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.scroll-area::-webkit-scrollbar-thumb {
+  background-color: rgba(64, 71, 79, 0.25);
+  border-radius: 9999px;
+}
+
+.scroll-area::-webkit-scrollbar-thumb:hover {
+  background-color: rgba(0, 80, 125, 0.45);
+}
+
+.dark .scroll-area::-webkit-scrollbar-thumb {
+  background-color: rgba(192, 199, 209, 0.22);
+}
+
+.dark .scroll-area::-webkit-scrollbar-thumb:hover {
+  background-color: rgba(148, 204, 255, 0.42);
+}
+
+.no-scrollbar {
+  scrollbar-width: none;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+@keyframes fade-slide-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes pop-in {
+  from {
+    opacity: 0;
+    transform: scale(0.95);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes slide-left {
+  from {
+    transform: translateX(36px);
+    opacity: 0.7;
+  }
+  to {
+    transform: translateX(0);
+    opacity: 1;
+  }
+}
+
+.animate-fade-slide-in {
+  animation: fade-slide-in 220ms cubic-bezier(0.2, 0, 0, 1);
+}
+
+.animate-pop-in {
+  animation: pop-in 220ms cubic-bezier(0.2, 0, 0, 1);
+}
+
+.animate-slide-left {
+  animation: slide-left 220ms cubic-bezier(0.2, 0, 0, 1);
+}

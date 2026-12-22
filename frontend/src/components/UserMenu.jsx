@@ -2,15 +2,29 @@ import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { useAuth } from '../hooks/useAuth.js';
 
+function getInitials(name) {
+  if (!name || typeof name !== 'string') return '';
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return '';
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
+}
+
 /**
- * User profile dropdown menu for the POS header showing session info and auth actions.
+ * Circular avatar button (#user-btn) and session dropdown menu for the TurboPOS header.
  */
-export default function UserMenu() {
+export default function UserMenu({
+  shiftClosed = false,
+  registerLabel = 'Caja 01',
+}) {
   const { user, isAuthenticated, logout } = useAuth();
   const navigate = useNavigate();
   const [isOpen, setIsOpen] = useState(false);
   const [isLoggingOut, setIsLoggingOut] = useState(false);
   const menuRef = useRef(null);
+
+  const initials = getInitials(user?.name);
+  const roleLabel = user?.role || 'Cajero de mostrador';
 
   useEffect(() => {
     if (!isOpen) return undefined;
@@ -52,50 +66,99 @@ export default function UserMenu() {
   return (
     <div ref={menuRef} className="relative">
       <button
+        id="user-btn"
         type="button"
         onClick={() => setIsOpen((prev) => !prev)}
         aria-haspopup="menu"
         aria-expanded={isOpen}
-        aria-label="Menú de usuario"
+        aria-label={user?.name ? `Sesión de ${user.name}` : 'Menú de usuario'}
         title={user ? `${user.name} (${user.email})` : 'Menú de usuario'}
-        className="inline-flex items-center justify-center w-[44px] h-[44px] rounded-md border border-light-outline-variant bg-light-surface-container-lowest text-light-on-surface font-label text-label-lg transition-colors duration-state-change ease-state-change hover:bg-light-surface-container-low focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary focus-visible:ring-offset-2 dark:border-dark-outline-variant dark:bg-dark-surface-container-low dark:text-dark-on-surface dark:hover:bg-dark-surface-container-high dark:focus-visible:ring-dark-primary dark:focus-visible:ring-offset-dark-surface active:scale-[0.98] cursor-pointer"
+        className="inline-flex items-center justify-center w-[44px] h-[44px] rounded-full border border-light-outline-variant bg-light-secondary-container text-light-on-surface font-headline text-[13px] font-extrabold tracking-tight transition-colors duration-state-change ease-state-change hover:border-light-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary focus-visible:ring-offset-2 dark:border-dark-outline-variant dark:bg-dark-secondary-container dark:text-dark-on-primary-container dark:hover:border-dark-primary dark:focus-visible:ring-dark-primary dark:focus-visible:ring-offset-dark-surface active:scale-[0.98] cursor-pointer shrink-0"
       >
-        <span className="material-symbols-outlined text-[22px]" aria-hidden="true">
-          account_circle
-        </span>
+        {initials ? (
+          <span>{initials}</span>
+        ) : (
+          <span className="material-symbols-outlined text-[22px]" aria-hidden="true">
+            account_circle
+          </span>
+        )}
       </button>
 
       {isOpen && (
         <div
           role="menu"
           aria-label="Opciones de sesión"
-          className="absolute right-0 max-sm:left-0 mt-gutter-xs w-64 rounded-md border border-light-outline-variant bg-light-surface-container-lowest dark:border-dark-outline-variant dark:bg-dark-surface-container-low shadow-lg z-30 overflow-hidden"
+          className="absolute right-0 mt-gutter-xs w-72 rounded-lg border border-light-outline-variant bg-light-surface-container-lowest dark:border-dark-outline-variant dark:bg-dark-surface-container-low shadow-[0_12px_32px_rgba(15,38,56,0.16)] dark:shadow-[0_16px_40px_rgba(0,0,0,0.55)] z-40 overflow-hidden animate-pop-in origin-top-right"
         >
-          <div className="px-gutter-md py-gutter-sm border-b border-light-outline-variant dark:border-dark-outline-variant flex items-center gap-gutter-sm">
-            <div className="w-9 h-9 rounded-full bg-light-secondary-container text-light-on-secondary-container dark:bg-dark-secondary-container dark:text-dark-on-secondary-container flex items-center justify-center shrink-0">
-              <span className="material-symbols-outlined text-[20px]" aria-hidden="true">
-                person
-              </span>
+          {/* Header block: avatar, name, email */}
+          <div className="px-gutter-md py-3.5 border-b border-light-outline-variant dark:border-dark-outline-variant flex items-center gap-3">
+            <div className="w-11 h-11 rounded-full bg-light-secondary-container text-light-on-surface dark:bg-dark-secondary-container dark:text-dark-on-primary-container font-headline text-[14px] font-extrabold flex items-center justify-center shrink-0">
+              {initials ? (
+                <span>{initials}</span>
+              ) : (
+                <span className="material-symbols-outlined text-[22px]" aria-hidden="true">
+                  person
+                </span>
+              )}
             </div>
             <div className="min-w-0 flex-1">
-              <p className="font-label text-label-lg text-light-on-surface dark:text-dark-on-surface truncate">
-                {user?.name || 'Sin sesión activa'}
+              <p className="font-headline text-[14.5px] font-bold text-light-on-surface dark:text-dark-on-surface truncate leading-tight">
+                {user?.name || 'Cajero activo'}
               </p>
-              <p className="font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant truncate">
-                {user?.email || 'Inicia sesión para continuar'}
+              <p className="font-body text-[12.5px] text-light-on-surface-variant dark:text-dark-on-surface-variant truncate mt-0.5">
+                {user?.email || 'Sin correo registrado'}
               </p>
             </div>
           </div>
 
-          <div className="p-gutter-xs flex flex-col gap-gutter-xs">
+          {/* Session details (hairline-separated, no nested cards) */}
+          <dl className="px-gutter-md py-2.5 border-b border-light-outline-variant dark:border-dark-outline-variant flex flex-col gap-2 text-[12.5px]">
+            <div className="flex items-center justify-between gap-3">
+              <dt className="text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                Caja y turno
+              </dt>
+              <dd className="inline-flex items-center gap-1.5 font-semibold text-light-on-surface dark:text-dark-on-surface">
+                <span
+                  aria-hidden="true"
+                  className={`w-2 h-2 rounded-full ${
+                    shiftClosed ? 'bg-warning' : 'bg-success'
+                  }`}
+                />
+                <span>
+                  {registerLabel} · {shiftClosed ? 'Turno cerrado' : 'Turno abierto'}
+                </span>
+              </dd>
+            </div>
+
+            <div className="flex items-center justify-between gap-3">
+              <dt className="text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                Rol
+              </dt>
+              <dd className="font-semibold text-light-on-surface dark:text-dark-on-surface capitalize truncate">
+                {roleLabel}
+              </dd>
+            </div>
+
+            <div className="flex items-center justify-between gap-3">
+              <dt className="text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                Sesión
+              </dt>
+              <dd className="font-semibold text-light-on-surface dark:text-dark-on-surface">
+                {isAuthenticated ? 'Autenticada' : 'Sin sesión'}
+              </dd>
+            </div>
+          </dl>
+
+          {/* Footer action */}
+          <div className="p-2">
             <button
               type="button"
               role="menuitem"
               disabled={!isAuthenticated || isLoggingOut}
               onClick={handleLogout}
-              className="w-full flex items-center gap-gutter-sm px-gutter-sm py-gutter-sm rounded-sm font-label text-label-lg text-light-error hover:bg-light-error-container/60 dark:text-dark-error dark:hover:bg-dark-error-container/40 transition-colors duration-state-change ease-state-change cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+              className="w-full min-h-[44px] flex items-center justify-center gap-2 px-3 rounded-md font-label text-label-lg text-light-error hover:bg-light-error-container/70 dark:text-dark-error dark:hover:bg-dark-error-container/60 transition-colors duration-state-change ease-state-change cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
             >
-              <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
+              <span className="material-symbols-outlined text-[19px]" aria-hidden="true">
                 logout
               </span>
               <span>{isLoggingOut ? 'Cerrando sesión...' : 'Cerrar sesión'}</span>
