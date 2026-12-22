@@ -168,14 +168,14 @@ export default function ResetPasswordPage({ onResetPassword, onBackToLogin }) {
 
     if (onResetPassword) {
       setStatus(null);
-      onResetPassword({ token, password });
+      onResetPassword({ token, password, confirmPassword });
       return;
     }
 
     setStatus(null);
     setIsSubmitting(true);
     try {
-      const data = await resetPasswordRequest({ token, password });
+      const data = await resetPasswordRequest({ token, password, confirmPassword });
       navigate('/auth/login?reset=true', {
         replace: true,
         state: {

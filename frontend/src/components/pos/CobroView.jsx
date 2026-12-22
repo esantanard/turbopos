@@ -35,8 +35,25 @@ export default function CobroView({
   const [clearArmed, setClearArmed] = useState(false);
   const [tappedProductId, setTappedProductId] = useState(null);
   const searchInputRef = useRef(null);
+  const categoriesRef = useRef(null);
   const clearTimerRef = useRef(null);
   const tapTimerRef = useRef(null);
+
+  useEffect(() => {
+    const el = categoriesRef.current;
+    if (!el) return undefined;
+
+    const handleWheel = (event) => {
+      if (el.scrollWidth <= el.clientWidth) return;
+      if (Math.abs(event.deltaY) > Math.abs(event.deltaX)) {
+        event.preventDefault();
+        el.scrollLeft += event.deltaY;
+      }
+    };
+
+    el.addEventListener('wheel', handleWheel, { passive: false });
+    return () => el.removeEventListener('wheel', handleWheel);
+  }, []);
 
   useEffect(() => {
     return () => {
@@ -124,11 +141,12 @@ export default function CobroView({
     <div className="w-full h-full grid grid-cols-1 md:grid-cols-[minmax(0,1.54fr)_minmax(356px,1fr)] gap-3.5 px-4 py-3 min-h-0">
       {/* Left: Catalog Pane */}
       <section className="flex flex-col gap-3 min-h-0 min-w-0" aria-label="Catálogo de bebidas">
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="flex items-start gap-2 shrink-0 min-w-0">
           <div
+            ref={categoriesRef}
             role="tablist"
             aria-label="Categorías de bebidas"
-            className="flex-1 min-w-0 flex items-center gap-[5px] overflow-x-auto pb-0.5 no-scrollbar"
+            className="flex-1 min-w-0 flex items-center gap-[5px] pb-1.5 scroll-area-x"
           >
             {POS_CATEGORIES.map((category) => {
               const isActive = activeCategory === category.id;
@@ -143,7 +161,14 @@ export default function CobroView({
                   type="button"
                   role="tab"
                   aria-selected={isActive}
-                  onClick={() => setActiveCategory(category.id)}
+                  onClick={(event) => {
+                    setActiveCategory(category.id);
+                    event.currentTarget.scrollIntoView({
+                      behavior: 'smooth',
+                      block: 'nearest',
+                      inline: 'nearest',
+                    });
+                  }}
                   className={
                     isActive
                       ? 'min-h-[44px] px-2.5 rounded-full bg-light-primary border border-light-primary text-light-on-primary dark:bg-dark-primary dark:border-dark-primary dark:text-dark-on-primary text-[12.5px] font-semibold inline-flex items-center gap-[5px] whitespace-nowrap shrink-0 transition-colors duration-state-change cursor-pointer'

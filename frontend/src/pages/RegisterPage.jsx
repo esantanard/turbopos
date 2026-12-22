@@ -3,8 +3,9 @@ import { Link } from 'react-router';
 import Logo from '../components/Logo.jsx';
 import ThemeToggle from '../components/ThemeToggle.jsx';
 import { registerRequest } from '../services/auth.service.js';
+import { formatTaxId, MAX_TAX_ID_LENGTH } from '../utils/taxId.js';
 
-const VALIDATED_FIELDS = ['name', 'email', 'password', 'confirmPassword'];
+const VALIDATED_FIELDS = ['name', 'email', 'password', 'confirmPassword', 'companyName', 'taxId'];
 
 function getInputBorderClasses(hasError) {
   return hasError
@@ -40,9 +41,10 @@ function FieldError({ id, message }) {
 export default function RegisterPage({ onRegister, onSignIn }) {
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
-  const [role, setRole] = useState('cajero');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
+  const [companyName, setCompanyName] = useState('');
+  const [taxId, setTaxId] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [status, setStatus] = useState(null);
@@ -72,6 +74,12 @@ export default function RegisterPage({ onRegister, onSignIn }) {
 
     const trimmedName = name.trim();
     const trimmedEmail = email.trim();
+    const trimmedCompanyName = companyName.trim();
+    const trimmedTaxId = taxId.trim();
+    const optionalFields = {
+      ...(trimmedCompanyName ? { companyName: trimmedCompanyName } : {}),
+      ...(trimmedTaxId ? { taxId: trimmedTaxId } : {}),
+    };
 
     if (onRegister) {
       setStatus(null);
@@ -79,9 +87,10 @@ export default function RegisterPage({ onRegister, onSignIn }) {
       onRegister({
         name: trimmedName,
         email: trimmedEmail,
-        role,
+        role: 'cajero',
         password,
         confirmPassword,
+        ...optionalFields,
       });
       return;
     }
@@ -95,11 +104,14 @@ export default function RegisterPage({ onRegister, onSignIn }) {
         email: trimmedEmail,
         password,
         confirmPassword,
+        ...optionalFields,
       });
       setName('');
       setEmail('');
       setPassword('');
       setConfirmPassword('');
+      setCompanyName('');
+      setTaxId('');
       setFieldErrors({});
       setStatus({
         type: 'success',
@@ -156,7 +168,7 @@ export default function RegisterPage({ onRegister, onSignIn }) {
   };
 
   return (
-    <div className="relative min-h-screen flex flex-col justify-center items-center bg-light-surface dark:bg-dark-surface p-page-margin pt-16 sm:pt-page-margin transition-colors duration-state-change ease-state-change">
+    <div className="relative min-h-screen flex flex-col justify-center items-center bg-light-surface dark:bg-dark-surface p-page-margin py-16 sm:py-gutter-xl transition-colors duration-state-change ease-state-change">
       <div className="absolute top-page-margin right-page-margin">
         <ThemeToggle />
       </div>
@@ -342,6 +354,94 @@ export default function RegisterPage({ onRegister, onSignIn }) {
                 id="signup-password-confirm-error"
                 message={fieldErrors.confirmPassword}
               />
+            </div>
+
+            {/* Optional Company Details */}
+            <div className="pt-gutter-md border-t border-light-outline-variant dark:border-dark-outline-variant flex flex-col gap-gutter-md">
+              {/* Company Name */}
+              <div className="flex flex-col gap-gutter-xs w-full">
+                <div className="flex items-baseline justify-between gap-gutter-sm">
+                  <label
+                    htmlFor="signup-company-name"
+                    className="font-label text-label-lg text-light-on-surface dark:text-dark-on-surface"
+                  >
+                    Nombre de la empresa
+                  </label>
+                  <span className="font-body text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                    Opcional
+                  </span>
+                </div>
+                <div className="relative flex items-center">
+                  <span
+                    className={`material-symbols-outlined text-[20px] absolute left-3 pointer-events-none ${getIconColorClasses(Boolean(fieldErrors.companyName))}`}
+                    aria-hidden="true"
+                  >
+                    business
+                  </span>
+                  <input
+                    id="signup-company-name"
+                    type="text"
+                    autoComplete="organization"
+                    maxLength={255}
+                    disabled={isSubmitting}
+                    value={companyName}
+                    onChange={(event) => {
+                      setCompanyName(event.target.value);
+                      clearFeedback('companyName');
+                    }}
+                    aria-invalid={Boolean(fieldErrors.companyName)}
+                    aria-describedby={
+                      fieldErrors.companyName ? 'signup-company-name-error' : undefined
+                    }
+                    placeholder="Ej. Colmado La Esquina SRL"
+                    className={`w-full min-h-[44px] pl-10 pr-gutter-md py-gutter-sm rounded-md bg-light-surface-container-lowest border text-light-on-surface font-body text-body-md placeholder:text-light-outline focus:ring-2 focus:outline-none dark:bg-dark-surface-container-lowest dark:text-dark-on-surface dark:placeholder:text-dark-outline ${getInputBorderClasses(Boolean(fieldErrors.companyName))}`}
+                  />
+                </div>
+                <FieldError
+                  id="signup-company-name-error"
+                  message={fieldErrors.companyName}
+                />
+              </div>
+
+              {/* Tax ID (RNC or Cédula) */}
+              <div className="flex flex-col gap-gutter-xs w-full">
+                <div className="flex items-baseline justify-between gap-gutter-sm">
+                  <label
+                    htmlFor="signup-tax-id"
+                    className="font-label text-label-lg text-light-on-surface dark:text-dark-on-surface"
+                  >
+                    RNC o cédula
+                  </label>
+                  <span className="font-body text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                    Opcional
+                  </span>
+                </div>
+                <div className="relative flex items-center">
+                  <span
+                    className={`material-symbols-outlined text-[20px] absolute left-3 pointer-events-none ${getIconColorClasses(Boolean(fieldErrors.taxId))}`}
+                    aria-hidden="true"
+                  >
+                    badge
+                  </span>
+                  <input
+                    id="signup-tax-id"
+                    type="text"
+                    inputMode="numeric"
+                    maxLength={MAX_TAX_ID_LENGTH}
+                    disabled={isSubmitting}
+                    value={taxId}
+                    onChange={(event) => {
+                      setTaxId(formatTaxId(event.target.value));
+                      clearFeedback('taxId');
+                    }}
+                    aria-invalid={Boolean(fieldErrors.taxId)}
+                    aria-describedby={fieldErrors.taxId ? 'signup-tax-id-error' : undefined}
+                    placeholder="Ej. 131-12345-1 o 001-1234567-8"
+                    className={`w-full min-h-[44px] pl-10 pr-gutter-md py-gutter-sm rounded-md bg-light-surface-container-lowest border text-light-on-surface font-body text-body-md placeholder:text-light-outline focus:ring-2 focus:outline-none dark:bg-dark-surface-container-lowest dark:text-dark-on-surface dark:placeholder:text-dark-outline ${getInputBorderClasses(Boolean(fieldErrors.taxId))}`}
+                  />
+                </div>
+                <FieldError id="signup-tax-id-error" message={fieldErrors.taxId} />
+              </div>
             </div>
 
             {/* Inline Status Message */}

@@ -109,15 +109,15 @@ async function postJson(path, payload, fallbackErrorMessage) {
         : null;
     const firstFieldError = fieldErrors
       ? (typeof fieldErrors.general === 'string' && fieldErrors.general) ||
-        Object.values(fieldErrors).find((msg) => typeof msg === 'string' && msg.length > 0)
+      Object.values(fieldErrors).find((msg) => typeof msg === 'string' && msg.length > 0)
       : null;
     const error = new Error(
       data?.message ||
-        data?.error ||
-        firstFieldError ||
-        (response.status >= 500
-          ? 'Error del servidor. Intenta de nuevo más tarde.'
-          : fallbackErrorMessage),
+      data?.error ||
+      firstFieldError ||
+      (response.status >= 500
+        ? 'Error del servidor. Intenta de nuevo más tarde.'
+        : fallbackErrorMessage),
     );
     error.status = response.status;
     if (typeof data?.code === 'string' && data.code) {
@@ -142,10 +142,21 @@ export function loginRequest({ email, password }) {
 /**
  * Registers a new user against POST /api/v1/auth/register.
  */
-export function registerRequest({ name, email, password, confirmPassword }) {
+export function registerRequest({ name, email, password, confirmPassword, companyName, taxId }) {
+  const trimmedCompanyName = typeof companyName === 'string' ? companyName.trim() : '';
+  const trimmedTaxId = typeof taxId === 'string' ? taxId.trim() : '';
+  const payload = {
+    name,
+    email,
+    password,
+    confirmPassword,
+    ...(trimmedCompanyName ? { companyName: trimmedCompanyName } : {}),
+    ...(trimmedTaxId ? { taxId: trimmedTaxId } : {}),
+  };
+
   return postJson(
     '/api/v1/auth/register',
-    { name, email, password, confirmPassword },
+    payload,
     'No se pudo completar el registro.',
   );
 }
@@ -247,9 +258,9 @@ export function verifyAccountRequest(token) {
       if (!response.ok) {
         const error = new Error(
           data?.message ||
-            (response.status >= 500
-              ? 'Error del servidor. Intenta de nuevo más tarde.'
-              : 'El enlace de verificación es inválido o ha expirado.'),
+          (response.status >= 500
+            ? 'Error del servidor. Intenta de nuevo más tarde.'
+            : 'El enlace de verificación es inválido o ha expirado.'),
         );
         error.status = response.status;
         throw error;
@@ -301,10 +312,10 @@ export function verifyRecoverTokenRequest(token) {
       if (!response.ok) {
         const error = new Error(
           data?.message ||
-            data?.error ||
-            (response.status >= 500
-              ? 'Error del servidor. Intenta de nuevo más tarde.'
-              : 'El enlace de recuperación es inválido o ha expirado.'),
+          data?.error ||
+          (response.status >= 500
+            ? 'Error del servidor. Intenta de nuevo más tarde.'
+            : 'El enlace de recuperación es inválido o ha expirado.'),
         );
         error.status = response.status;
         throw error;
@@ -324,10 +335,10 @@ export function verifyRecoverTokenRequest(token) {
 /**
  * Submits a new password with a recovery token to POST /api/v1/auth/reset-password.
  */
-export function resetPasswordRequest({ token, password }) {
+export function resetPasswordRequest({ token, password, confirmPassword }) {
   return postJson(
     '/api/v1/auth/reset-password',
-    { token, password },
+    { token, password, confirmPassword },
     'No se pudo restablecer la contraseña.',
   );
 }
