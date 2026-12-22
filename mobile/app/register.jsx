@@ -18,6 +18,7 @@ import ThemeToggle from '../components/ThemeToggle';
 import { registerRequest } from '../services/auth.service';
 import { useTheme } from '../theme/ThemeProvider';
 import { FONTS, RADII, SPACING } from '../theme/tokens';
+import { formatTaxId, MAX_TAX_ID_LENGTH } from '../utils/taxId';
 
 export default function RegisterScreen() {
   const { colors, isDark } = useTheme();
@@ -26,6 +27,8 @@ export default function RegisterScreen() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
+  const [companyName, setCompanyName] = useState('');
+  const [taxId, setTaxId] = useState('');
   const [fieldErrors, setFieldErrors] = useState({});
   const [status, setStatus] = useState(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -71,11 +74,15 @@ export default function RegisterScreen() {
 
     setIsSubmitting(true);
     try {
+      const trimmedCompanyName = companyName.trim();
+      const trimmedTaxId = taxId.trim();
       await registerRequest({
         name: trimmedName,
         email: trimmedEmail,
         password,
         confirmPassword,
+        ...(trimmedCompanyName ? { companyName: trimmedCompanyName } : {}),
+        ...(trimmedTaxId ? { taxId: trimmedTaxId } : {}),
       });
       setRegisteredEmail(trimmedEmail);
     } catch (error) {
@@ -83,7 +90,7 @@ export default function RegisterScreen() {
         setFieldErrors(error.errors);
         const firstNonField = Object.entries(error.errors).find(
           ([key]) =>
-            !['name', 'email', 'password', 'confirmPassword'].includes(key),
+            !['name', 'email', 'password', 'confirmPassword', 'companyName', 'taxId'].includes(key),
         );
         if (firstNonField) {
           setStatus({ type: 'error', message: firstNonField[1] });
@@ -248,9 +255,52 @@ export default function RegisterScreen() {
                       secureTextEntry
                       editable={!isSubmitting}
                       error={fieldErrors.confirmPassword}
-                      returnKeyType="done"
-                      onSubmitEditing={handleSubmit}
+                      returnKeyType="next"
                     />
+
+                    <View
+                      style={[
+                        styles.optionalSection,
+                        { borderTopColor: colors.outlineVariant },
+                      ]}
+                    >
+                      <Input
+                        label="Nombre de la empresa"
+                        optional
+                        value={companyName}
+                        onChangeText={(text) => {
+                          setCompanyName(text);
+                          if (status) setStatus(null);
+                          clearFieldError('companyName');
+                        }}
+                        placeholder="Ej. Colmado La Esquina SRL"
+                        icon="business"
+                        autoCapitalize="words"
+                        maxLength={255}
+                        editable={!isSubmitting}
+                        error={fieldErrors.companyName}
+                        returnKeyType="next"
+                      />
+
+                      <Input
+                        label="RNC o cédula"
+                        optional
+                        value={taxId}
+                        onChangeText={(text) => {
+                          setTaxId(formatTaxId(text));
+                          if (status) setStatus(null);
+                          clearFieldError('taxId');
+                        }}
+                        placeholder="Ej. 131-12345-1 o 001-1234567-8"
+                        icon="badge"
+                        keyboardType="number-pad"
+                        maxLength={MAX_TAX_ID_LENGTH}
+                        editable={!isSubmitting}
+                        error={fieldErrors.taxId}
+                        returnKeyType="done"
+                        onSubmitEditing={handleSubmit}
+                      />
+                    </View>
 
                     {status && (
                       <View
@@ -353,6 +403,11 @@ const styles = StyleSheet.create({
     lineHeight: 20,
   },
   form: {
+    gap: SPACING.md,
+  },
+  optionalSection: {
+    paddingTop: SPACING.md,
+    borderTopWidth: 1,
     gap: SPACING.md,
   },
   banner: {

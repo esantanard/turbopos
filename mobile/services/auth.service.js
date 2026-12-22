@@ -17,15 +17,29 @@ export async function loginRequest({ email, password }) {
 /**
  * Registers a new user against POST /api/v1/auth/register.
  * Backend Joi validator requires name, email, password and confirmPassword.
+ * Supports optional companyName and taxId (omitted when empty).
  */
-export async function registerRequest({ name, email, password, confirmPassword }) {
+export async function registerRequest({
+  name,
+  email,
+  password,
+  confirmPassword,
+  companyName,
+  taxId,
+}) {
+  const trimmedCompanyName = typeof companyName === 'string' ? companyName.trim() : '';
+  const trimmedTaxId = typeof taxId === 'string' ? taxId.trim() : '';
+  const payload = {
+    name,
+    email,
+    password,
+    confirmPassword,
+    ...(trimmedCompanyName ? { companyName: trimmedCompanyName } : {}),
+    ...(trimmedTaxId ? { taxId: trimmedTaxId } : {}),
+  };
+
   try {
-    const { data } = await api.post('/auth/register', {
-      name,
-      email,
-      password,
-      confirmPassword,
-    });
+    const { data } = await api.post('/auth/register', payload);
     return data;
   } catch (error) {
     throw normalizeApiError(error, 'No se pudo completar el registro.');

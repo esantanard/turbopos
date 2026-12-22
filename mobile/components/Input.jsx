@@ -6,6 +6,7 @@ import { FONTS, RADII, SPACING } from '../theme/tokens';
 
 export default function Input({
   label,
+  optional = false,
   value,
   onChangeText,
   placeholder,
@@ -16,6 +17,7 @@ export default function Input({
   autoCapitalize = 'none',
   autoComplete,
   keyboardType = 'default',
+  maxLength,
   editable = true,
   returnKeyType,
   onSubmitEditing,
@@ -35,7 +37,16 @@ export default function Input({
   return (
     <View style={[styles.wrapper, style]}>
       {label ? (
-        <Text style={[styles.label, { color: colors.onSurface }]}>{label}</Text>
+        optional ? (
+          <View style={styles.labelRow}>
+            <Text style={[styles.label, { color: colors.onSurface }]}>{label}</Text>
+            <Text style={[styles.optionalText, { color: colors.onSurfaceVariant }]}>
+              Opcional
+            </Text>
+          </View>
+        ) : (
+          <Text style={[styles.label, { color: colors.onSurface }]}>{label}</Text>
+        )
       ) : null}
 
       <View
@@ -67,6 +78,7 @@ export default function Input({
           autoComplete={autoComplete}
           autoCorrect={false}
           keyboardType={keyboardType}
+          maxLength={maxLength}
           editable={editable}
           returnKeyType={returnKeyType}
           onSubmitEditing={onSubmitEditing}
@@ -114,11 +126,22 @@ const styles = StyleSheet.create({
     width: '100%',
     gap: SPACING.xs,
   },
+  labelRow: {
+    flexDirection: 'row',
+    alignItems: 'baseline',
+    justifyContent: 'space-between',
+    gap: SPACING.sm,
+  },
   label: {
     fontFamily: FONTS.bodySemiBold,
     fontSize: 14,
     lineHeight: 18,
     letterSpacing: 0.1,
+  },
+  optionalText: {
+    fontFamily: FONTS.bodyRegular,
+    fontSize: 12,
+    lineHeight: 16,
   },
   field: {
     minHeight: 46,
