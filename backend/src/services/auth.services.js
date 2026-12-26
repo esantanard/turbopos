@@ -6,6 +6,8 @@ import { compare, hash } from 'bcrypt';
 import EmailService from './email.services.js';
 import { generateRefreshToken, generateToken, hashToken } from '../utils/functions.js';
 import RefreshTokensModel from '../models/refreshTokens.models.js';
+import { AuthTokens } from '../models/authTokens.models.js';
+import { withTransaction } from '../db.js';
 
 const ACCESS_TOKEN_TTL = '15m'
 const REFRESH_TOKEN_DAYS = 30;
@@ -126,75 +128,93 @@ export default class AuthService {
 
     static signup = async ({ name, email, password }) => {
         const public_id = crypto.randomUUID();
-        const hashedPassword = await hash(password, 10);
+        const hashedPassword = await hash(password, 12);
         const { token,
             tokenHash,
-            tokenExpirationAt } = generateToken()
+            tokenExpirationAt
+        } = generateToken();
 
-        const result = await UserModel.create({ name, public_id, email, hashedPassword, tokenHash, tokenExpirationAt });
+        const user = await withTransaction(async (conn) => {
+            const createdUser = await UserModel.create({ name, public_id, email, hashedPassword }, conn);
 
-        if (result) {
-            void EmailService.sendVerificationEmail(email, token).catch((err) => {
-                console.log("[auth] Email registro no pudo ser enviado")
-            });
-        }
+            if (!createdUser) {
+                throw new Error('No se pudo crear el usuario');
+            }
 
-        return result;
+            const tokenCreated = await AuthTokens.create({ userId: createdUser.id, type: 'email_verification', tokenHash, expiresAt: tokenExpirationAt }, conn);
+
+            if (!tokenCreated) {
+                throw new Error('No se pudo crear el token de verificación');
+            }
+
+            return { public_id: createdUser.public_id };
+        })
+
+        void EmailService.sendVerificationEmail(email, token).catch((err) => {
+            console.log("[auth] Email registro no pudo ser enviado")
+        });
+
+        return user;
     }
 
-    static async resetPassword(token, newPassword) {
+    static async verifyEmail(token) {
         const tokenHash = hashToken(token);
-        const user = await UserModel.findUserByValidToken(tokenHash);
 
-        if (!user) {
-            return false
-        }
+        return withTransaction(async (conn) => {
+            const consumed = await AuthTokens.consumeToken(
+                { tokenHash, type: 'email_verification' },
+                conn
+            );
 
-        const hashedPassword = await hash(newPassword, 10);
+            if (!consumed) {
+                return false;
+            }
 
-        const updated = await UserModel.resetPassword(user.id, hashedPassword);
-
-        //Si se cambia la contraseña, cerramos todas las sesiones
-        if (updated) {
-            await RefreshTokensModel.revokeAllForUser(user.id);
-        }
-
-        return updated
+            return UserModel.verifyUser(consumed.userId, conn);
+        });
     }
 
     static async resendVerification(rawToken, email) {
-        let user = {};
-
-        if (rawToken) {
-            const tokenHashed = hashToken(rawToken);
-            user = await UserModel.findUnverifiedUserByToken(tokenHashed);
-        } else {
-            user = await UserModel.findUserByEmail({ email })
-        }
-
-        if (!user) {
-            return false
-        }
-
+        let user = null;
         const { token, tokenHash, tokenExpirationAt } = generateToken();
 
-        const result = await UserModel.saveVerificationTokenWithCooldown(user.email, tokenHash, tokenExpirationAt, EMAIL_RESEND_TOKEN_COOLDOWN);
+        const result = await withTransaction(async (conn) => {
+            if (rawToken) {
+                const tokenHashed = hashToken(rawToken);
+                user = await AuthTokens.findUserByToken({ tokenHash: tokenHashed, type: 'email_verification' }, conn);
+            } else {
+                user = await UserModel.findUserByEmail({ email }, conn)
+            }
+
+            if (!user) {
+                return false
+            }
+
+            return AuthTokens.issueWithCooldown({ userId: user.id, type: 'email_verification', tokenHash, expiresAt: tokenExpirationAt, cooldownSeconds: EMAIL_RESEND_TOKEN_COOLDOWN }, conn);
+
+        });
 
         if (result) {
             void EmailService.sendVerificationEmail(user.email, token).catch((err) => {
                 console.log('[auth] Email de verificacion no pudo ser enviado')
             })
         }
+
         return result;
     }
 
-
+    //Envia el correo para reset
     static async requestPasswordReset(email) {
         const { token, tokenHash, tokenExpirationAt } = generateToken();
 
-        //const result = await UserModel.saveResetToken(email, tokenHash, tokenExpirationAt);
-        const result = await UserModel.savePasswordResetWithCooldown(email, tokenHash, tokenExpirationAt, EMAIL_RESEND_TOKEN_COOLDOWN);
+        const result = await withTransaction(async (conn) => {
+            const user = await UserModel.findUserByEmail({ email }, conn);
+            if (!user) {
+                return false;
+            }
 
+            return await AuthTokens.issueWithCooldown({ userId: user.id, type: 'password_reset', tokenHash, expiresAt: tokenExpirationAt, cooldownSeconds: EMAIL_RESEND_TOKEN_COOLDOWN }, conn);
+        })
 
         if (result) {
             void EmailService.sendRecoverAccess(email, token).catch((err) => {
@@ -204,6 +224,29 @@ export default class AuthService {
 
         return result;
     }
+
+    //Actualiza el usuario
+    static async resetPassword(token, newPassword) {
+        const tokenHash = hashToken(token);
+
+        return withTransaction(async (conn) => {
+            const consumed = await AuthTokens.consumeToken({ tokenHash, type: 'password_reset' }, conn);
+
+            if (!consumed) {
+                return false
+            }
+            const hashedPassword = await hash(newPassword, 12);
+            const updated = await UserModel.resetPassword(consumed.userId, hashedPassword, conn);
+
+            //Si se cambia la contraseña, cerramos todas las sesiones
+            if (updated) {
+                await RefreshTokensModel.revokeAllForUser(consumed.userId, conn);
+            }
+
+            return updated
+        })
+    }
+
 
     static async verifyJwtToken(token) {
         try {

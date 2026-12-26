@@ -222,5 +222,20 @@ describe('RefreshTokensModel', () => {
         expect(sql).not.toMatch(/\brevoke_at\b/);
       }
     });
+
+    it('revokeAllForUser uses provided db connection instead of default pool', async () => {
+      const poolSpy = vi.spyOn(pool, 'execute');
+      const customDb = {
+        execute: vi.fn().mockResolvedValueOnce([{ affectedRows: 2 }]),
+      };
+
+      await RefreshTokensModel.revokeAllForUser(5, customDb);
+
+      expect(poolSpy).not.toHaveBeenCalled();
+      expect(customDb.execute).toHaveBeenCalledWith(
+        'UPDATE refresh_tokens SET revoked_at = NOW() WHERE user_id = ? AND revoked_at IS NULL',
+        [5]
+      );
+    });
   });
 });

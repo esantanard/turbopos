@@ -103,8 +103,8 @@ export default class RefreshTokensModel {
         await pool.execute('UPDATE refresh_tokens SET revoked_at = NOW() WHERE family_id = ? AND revoked_at IS NULL', [familyId]);
     }
 
-    static revokeAllForUser = async (userId) => {
-        await pool.execute('UPDATE refresh_tokens SET revoked_at = NOW() WHERE user_id = ? AND revoked_at IS NULL', [userId]);
+    static revokeAllForUser = async (userId, db = pool) => {
+        await db.execute('UPDATE refresh_tokens SET revoked_at = NOW() WHERE user_id = ? AND revoked_at IS NULL', [userId]);
     }
 
     static deleteExpired = async () => {

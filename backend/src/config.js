@@ -31,6 +31,9 @@ export const config = {
     dbUsername: process.env.DB_USERNAME,
     dbPassword: process.env.DB_PASSWORD,
     dbName: process.env.DB_DATABASE,
+    dbSsl: process.env.DB_SSL === 'true',
+    dbAllowPublicKeyRetrieval: process.env.DB_ALLOW_PUBLIC_KEY_RETRIEVAL !== undefined ?
+        process.env.DB_ALLOW_PUBLIC_KEY_RETRIEVAL === 'true' : process.env.NODE_ENV !== 'production',
     jwtSecretKey,
     corsOrigins: parseCorsOrigins()
 }

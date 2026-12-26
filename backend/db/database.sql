@@ -40,16 +40,12 @@ CREATE TABLE users (
     password VARCHAR(255) NOT NULL,
     status ENUM('active', 'suspended') NOT NULL DEFAULT 'active',
     last_tenant_id BIGINT UNSIGNED NULL,
-    email_verification_token CHAR(64) NULL,
-    token_expires_at TIMESTAMP NULL DEFAULT NULL,
-    token_sent_at TIMESTAMP NULL DEFAULT NULL,
     email_verified_at TIMESTAMP NULL DEFAULT NULL,
     registration_date TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     deleted_at TIMESTAMP NULL DEFAULT NULL,
     UNIQUE KEY uq_users_public_id (public_id),
     UNIQUE KEY uq_users_email (email),
-    KEY idx_users_verification_token (email_verification_token),
     KEY idx_users_last_tenant (last_tenant_id),
     KEY idx_users_status (status),
     CONSTRAINT fk_users_last_tenant
@@ -78,6 +74,22 @@ INSERT INTO users (public_id, name, email, password, last_tenant_id) VALUES
 
 UPDATE tenants SET owner_user_id = 1 WHERE id = 1;
 
+CREATE TABLE auth_tokens (
+    id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    user_id BIGINT UNSIGNED NOT NULL,
+    type ENUM('email_verification', 'password_reset') NOT NULL,
+    token_hash CHAR(64) NOT NULL,
+    expires_at TIMESTAMP NOT NULL,
+    used_at TIMESTAMP NULL DEFAULT NULL,
+    revoked_at TIMESTAMP NULL DEFAULT NULL,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE KEY uq_auth_tokens_hash (token_hash),
+    KEY idx_auth_tokens_user_type_created (user_id, type, created_at),
+    KEY idx_auth_tokens_expires (expires_at),
+    CONSTRAINT fk_auth_tokens_user
+        FOREIGN KEY (user_id) REFERENCES users(id)
+        ON DELETE CASCADE
+);
 
 CREATE TABLE refresh_tokens(
     id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,

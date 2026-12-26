@@ -1,4 +1,5 @@
 import { extractBearerToken, isMobileClient } from "../middlewares/auth.middleware.js";
+import { AuthTokens } from "../models/authTokens.models.js";
 import UserModel from "../models/users.models.js";
 import AuthService from "../services/auth.services.js";
 import AppError from "../utils/appError.js";
@@ -140,8 +141,6 @@ export default class AuthController {
         throw new AppError('Sesión inválida. Inicia sesión nuevamente.', 401, { code: 'REFRESH_TOKEN_INVALID' });
     }
 
-
-
     static register = async (req, res) => {
         const { name, email, password } = req.body;
         const user = await UserModel.findUserByEmail({ email });
@@ -159,14 +158,11 @@ export default class AuthController {
 
     static verify = async (req, res) => {
         const { token } = req.validatedQuery;
-        const tokenHash = hashToken(token);
 
-        const user = await UserModel.findUserByValidToken(tokenHash);
-        if (!user) {
+        const verified = await AuthService.verifyEmail(token);
+        if (!verified) {
             throw new AppError('Enlace invalido o expirado', 400)
         }
-
-        await UserModel.verifyUser(user.id)
 
         return res.status(200).json({
             ok: true,
@@ -178,8 +174,8 @@ export default class AuthController {
         const { token } = req.validatedQuery;
         const tokenHash = hashToken(token);
 
-        const user = await UserModel.findUserByValidToken(tokenHash);
-        if (!user) {
+        const validToken = await AuthTokens.findValidToken({ tokenHash, type: 'password_reset' });
+        if (!validToken) {
             throw new AppError('Enlace invalido o expirado', 400)
         }
 

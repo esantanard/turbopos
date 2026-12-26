@@ -11,37 +11,92 @@ vi.mock('../../src/utils/mailer.js', () => ({
 }));
 
 import { createApp } from '../../src/app.js';
+import { pool } from '../../src/db.js';
 import UserModel from '../../src/models/users.models.js';
 import RefreshTokensModel from '../../src/models/refreshTokens.models.js';
+import { AuthTokens } from '../../src/models/authTokens.models.js';
+import { hashToken } from '../../src/utils/functions.js';
 
 function createAuthFakeStore() {
   let nextUserId = 1;
   let nextTokenId = 1;
+  let nextAuthTokenId = 1;
   const users = [];
+  const authTokens = [];
   const refreshTokens = [];
 
   const bind = () => {
+    vi.spyOn(pool, 'getConnection').mockImplementation(async () => ({
+      beginTransaction: vi.fn().mockResolvedValue(),
+      commit: vi.fn().mockResolvedValue(),
+      rollback: vi.fn().mockResolvedValue(),
+      release: vi.fn(),
+    }));
+
     vi.spyOn(UserModel, 'findUserByEmail').mockImplementation(async ({ email }) => {
       const u = users.find((item) => item.email === email);
-      return u ? { public_id: u.public_id, name: u.name, email: u.email } : undefined;
+      return u ? { id: u.id, public_id: u.public_id, name: u.name, email: u.email } : undefined;
     });
 
     vi.spyOn(UserModel, 'create').mockImplementation(
-      async ({ name, public_id, email, hashedPassword, tokenHash, tokenExpirationAt }) => {
+      async ({ name, public_id, email, hashedPassword }) => {
+        const id = nextUserId++;
         users.push({
-          id: nextUserId++,
+          id,
           public_id,
           name,
           email,
           password: hashedPassword,
-          email_verification_token: tokenHash,
-          token_expires_at: tokenExpirationAt,
-          token_sent_at: new Date(),
           email_verified_at: null,
         });
-        return { public_id };
+        return { id, public_id };
       }
     );
+
+    vi.spyOn(AuthTokens, 'create').mockImplementation(
+      async ({ userId, type, tokenHash, expiresAt }) => {
+        authTokens.push({
+          id: nextAuthTokenId++,
+          user_id: userId,
+          type,
+          token_hash: tokenHash,
+          expires_at: expiresAt,
+          used_at: null,
+          revoked_at: null,
+          created_at: new Date(),
+        });
+        return true;
+      }
+    );
+
+    vi.spyOn(AuthTokens, 'consumeToken').mockImplementation(async (arg) => {
+      if (!arg || typeof arg !== 'object') return null;
+      const { tokenHash, type } = arg;
+      const row = authTokens.find(
+        (item) =>
+          item.token_hash === tokenHash &&
+          item.type === type &&
+          item.used_at === null &&
+          item.revoked_at === null &&
+          new Date(item.expires_at).getTime() > Date.now()
+      );
+      if (!row) return null;
+
+      row.used_at = new Date();
+      for (const other of authTokens) {
+        if (
+          other.user_id === row.user_id &&
+          other.type === type &&
+          other.id !== row.id &&
+          other.used_at === null &&
+          other.revoked_at === null
+        ) {
+          other.revoked_at = new Date();
+        }
+      }
+
+      return { id: row.id, userId: row.user_id };
+    });
 
     vi.spyOn(UserModel, 'findUserForLogin').mockImplementation(async (email) => {
       const u = users.find((item) => item.email === email);
@@ -53,82 +108,76 @@ function createAuthFakeStore() {
       return u ? { public_id: u.public_id, name: u.name, email: u.email } : null;
     });
 
-    vi.spyOn(UserModel, 'findUnverifiedUserByToken').mockImplementation(async (tokenHash) => {
-      const u = users.find(
-        (item) => item.email_verification_token === tokenHash && item.email_verified_at === null
-      );
-      return u ? { ...u } : undefined;
+    vi.spyOn(AuthTokens, 'findUserByToken').mockImplementation(async ({ tokenHash, type }) => {
+      const row = authTokens.find((item) => item.token_hash === tokenHash && item.type === type);
+      if (!row) return null;
+      const u = users.find((item) => item.id === row.user_id);
+      if (!u) return null;
+      return { id: u.id, email: u.email, email_verified_at: u.email_verified_at };
     });
 
-    vi.spyOn(UserModel, 'findUserByValidToken').mockImplementation(async (tokenHash) => {
-      const u = users.find(
+    vi.spyOn(AuthTokens, 'findValidToken').mockImplementation(async ({ tokenHash, type }) => {
+      const row = authTokens.find(
         (item) =>
-          item.email_verification_token === tokenHash &&
-          item.token_expires_at &&
-          new Date(item.token_expires_at).getTime() > Date.now()
+          item.token_hash === tokenHash &&
+          item.type === type &&
+          item.used_at === null &&
+          item.revoked_at === null &&
+          new Date(item.expires_at).getTime() > Date.now()
       );
-      return u ? { ...u } : undefined;
+      return row ? { id: row.id, user_id: row.user_id } : null;
     });
+
+    vi.spyOn(AuthTokens, 'issueWithCooldown').mockImplementation(
+      async ({ userId, type, tokenHash, expiresAt, cooldownSeconds = 60 }) => {
+        const u = users.find((item) => item.id === userId);
+        if (!u) return false;
+        if (type === 'email_verification' && u.email_verified_at !== null) return false;
+
+        const hasRecent = authTokens.some(
+          (t) =>
+            t.user_id === userId &&
+            t.type === type &&
+            Date.now() - new Date(t.created_at).getTime() < cooldownSeconds * 1000
+        );
+        if (hasRecent) return false;
+
+        for (const t of authTokens) {
+          if (
+            t.user_id === userId &&
+            t.type === type &&
+            t.used_at === null &&
+            t.revoked_at === null
+          ) {
+            t.revoked_at = new Date();
+          }
+        }
+
+        authTokens.push({
+          id: nextAuthTokenId++,
+          user_id: userId,
+          type,
+          token_hash: tokenHash,
+          expires_at: expiresAt,
+          used_at: null,
+          revoked_at: null,
+          created_at: new Date(),
+        });
+        return true;
+      }
+    );
 
     vi.spyOn(UserModel, 'verifyUser').mockImplementation(async (userId) => {
-      const u = users.find((item) => item.id === userId);
+      const u = users.find((item) => item.id === userId && item.email_verified_at === null);
       if (!u) return false;
       u.email_verified_at = new Date();
-      u.email_verification_token = null;
-      u.token_expires_at = null;
       return true;
     });
-
-    vi.spyOn(UserModel, 'saveResetToken').mockImplementation(
-      async (email, tokenHash, tokenExpirationAt) => {
-        const u = users.find((item) => item.email === email);
-        if (!u) return false;
-        u.email_verification_token = tokenHash;
-        u.token_expires_at = tokenExpirationAt;
-        return true;
-      }
-    );
-
-    vi.spyOn(UserModel, 'saveVerificationTokenWithCooldown').mockImplementation(
-      async (email, tokenHash, tokenExpirationAt, cooldownSeconds = 60) => {
-        const u = users.find((item) => item.email === email);
-        if (!u || u.email_verified_at !== null) return false;
-        if (
-          u.token_sent_at &&
-          Date.now() - new Date(u.token_sent_at).getTime() < cooldownSeconds * 1000
-        ) {
-          return false;
-        }
-        u.email_verification_token = tokenHash;
-        u.token_expires_at = tokenExpirationAt;
-        u.token_sent_at = new Date();
-        return true;
-      }
-    );
-
-    vi.spyOn(UserModel, 'savePasswordResetWithCooldown').mockImplementation(
-      async (email, tokenHash, tokenExpirationAt, cooldownSeconds = 60) => {
-        const u = users.find((item) => item.email === email);
-        if (!u) return false;
-        if (
-          u.token_sent_at &&
-          Date.now() - new Date(u.token_sent_at).getTime() < cooldownSeconds * 1000
-        ) {
-          return false;
-        }
-        u.email_verification_token = tokenHash;
-        u.token_expires_at = tokenExpirationAt;
-        u.token_sent_at = new Date();
-        return true;
-      }
-    );
 
     vi.spyOn(UserModel, 'resetPassword').mockImplementation(async (userId, hashedPassword) => {
       const u = users.find((item) => item.id === userId);
       if (!u) return false;
       u.password = hashedPassword;
-      u.email_verification_token = null;
-      u.token_expires_at = null;
       return true;
     });
 
@@ -236,7 +285,7 @@ function createAuthFakeStore() {
     });
   };
 
-  return { users, refreshTokens, bind };
+  return { users, authTokens, refreshTokens, bind };
 }
 
 function extractCookieValue(setCookieHeaders, cookieName) {
@@ -352,6 +401,71 @@ describe('Auth API integration', () => {
       expect(unknownRes.body.message).toBe('Enlace invalido o expirado');
     });
 
+    it('verifies email with valid token, marks token used_at, and rejects reusing the same token', async () => {
+      await request(app).post('/api/v1/auth/register').send(validUser);
+      await waitMicrotaskTick();
+      const token = extractLastEmailToken();
+
+      const firstVerify = await request(app).get('/api/v1/auth/verify').query({ token });
+      expect(firstVerify.status).toBe(200);
+      expect(firstVerify.body).toEqual({
+        ok: true,
+        message: 'Email verificado con exito',
+      });
+      expect(store.users[0].email_verified_at).toBeInstanceOf(Date);
+      expect(store.authTokens[0].used_at).toBeInstanceOf(Date);
+
+      const secondVerify = await request(app).get('/api/v1/auth/verify').query({ token });
+      expect(secondVerify.status).toBe(400);
+      expect(secondVerify.body.message).toBe('Enlace invalido o expirado');
+    });
+
+    it('rejects an expired email_verification token', async () => {
+      await request(app).post('/api/v1/auth/register').send(validUser);
+      await waitMicrotaskTick();
+      const token = extractLastEmailToken();
+      store.authTokens[0].expires_at = new Date(Date.now() - 60_000);
+
+      const verifyRes = await request(app).get('/api/v1/auth/verify').query({ token });
+      expect(verifyRes.status).toBe(400);
+      expect(verifyRes.body.message).toBe('Enlace invalido o expirado');
+      expect(store.users[0].email_verified_at).toBeNull();
+    });
+
+    it('rejects a password_reset token sent to GET /api/v1/auth/verify', async () => {
+      await request(app).post('/api/v1/auth/register').send(validUser);
+      const resetToken = 'a'.repeat(64);
+      store.authTokens.push({
+        id: 999,
+        user_id: store.users[0].id,
+        type: 'password_reset',
+        token_hash: hashToken(resetToken),
+        expires_at: new Date(Date.now() + 15 * 60_000),
+        used_at: null,
+        revoked_at: null,
+        created_at: new Date(),
+      });
+
+      const verifyRes = await request(app)
+        .get('/api/v1/auth/verify')
+        .query({ token: resetToken });
+      expect(verifyRes.status).toBe(400);
+      expect(verifyRes.body.message).toBe('Enlace invalido o expirado');
+      expect(store.users[0].email_verified_at).toBeNull();
+    });
+
+    it('rejects an already-revoked email_verification token', async () => {
+      await request(app).post('/api/v1/auth/register').send(validUser);
+      await waitMicrotaskTick();
+      const token = extractLastEmailToken();
+      store.authTokens[0].revoked_at = new Date();
+
+      const verifyRes = await request(app).get('/api/v1/auth/verify').query({ token });
+      expect(verifyRes.status).toBe(400);
+      expect(verifyRes.body.message).toBe('Enlace invalido o expirado');
+      expect(store.users[0].email_verified_at).toBeNull();
+    });
+
     it('resends verification email by token after cooldown, validates XOR payload, and avoids enumeration', async () => {
       await request(app).post('/api/v1/auth/register').send(validUser);
       await waitMicrotaskTick();
@@ -387,14 +501,19 @@ describe('Auth API integration', () => {
       await waitMicrotaskTick();
       expect(sentEmails).toHaveLength(emailsBefore);
 
-      // After cooldown expires, a new verification email is sent
-      store.users[0].token_sent_at = new Date(Date.now() - 61_000);
+      // After cooldown expires, a new verification email is sent and previous token is revoked
+      for (const t of store.authTokens) {
+        if (t.type === 'email_verification') {
+          t.created_at = new Date(Date.now() - 61_000);
+        }
+      }
 
       const okResend = await request(app)
         .post('/api/v1/auth/resend-verification')
         .send({ token: firstToken });
       expect(okResend.status).toBe(200);
       expect(okResend.body).toEqual({ ok: true, message: expectedMessage });
+      expect(store.authTokens[0].revoked_at).toBeInstanceOf(Date);
 
       await waitMicrotaskTick();
       expect(sentEmails).toHaveLength(emailsBefore + 1);
@@ -415,7 +534,11 @@ describe('Auth API integration', () => {
       const emailsBefore = sentEmails.length;
       const expectedMessage = 'Si exite un correo en nuestro sistema, recibirás un correo';
 
-      store.users[0].token_sent_at = new Date(Date.now() - 61_000);
+      for (const t of store.authTokens) {
+        if (t.type === 'email_verification') {
+          t.created_at = new Date(Date.now() - 61_000);
+        }
+      }
 
       const resendRes = await request(app)
         .post('/api/v1/auth/resend-verification')
@@ -435,7 +558,11 @@ describe('Auth API integration', () => {
       expect(verifyRes.status).toBe(200);
 
       // Once verified, even after cooldown expires, no verification email is sent
-      store.users[0].token_sent_at = new Date(Date.now() - 61_000);
+      for (const t of store.authTokens) {
+        if (t.type === 'email_verification') {
+          t.created_at = new Date(Date.now() - 61_000);
+        }
+      }
       const afterVerifyResend = await request(app)
         .post('/api/v1/auth/resend-verification')
         .send({ email: validUser.email });
@@ -646,17 +773,6 @@ describe('Auth API integration', () => {
         .send({ email: 'bad' });
       expect(invalidRes.status).toBe(400);
 
-      // Within 60s cooldown right after registration, no email is sent
-      const cooldownRes = await request(app)
-        .post('/api/v1/auth/recover')
-        .send({ email: validUser.email });
-      expect(cooldownRes.status).toBe(200);
-      expect(cooldownRes.body.ok).toBe(true);
-      await waitMicrotaskTick();
-      expect(sentEmails.length).toBe(emailsBefore);
-
-      store.users[0].token_sent_at = new Date(Date.now() - 61_000);
-
       const unknownRes = await request(app)
         .post('/api/v1/auth/recover')
         .send({ email: 'unknown@example.com' });
@@ -665,6 +781,7 @@ describe('Auth API integration', () => {
       await waitMicrotaskTick();
       expect(sentEmails.length).toBe(emailsBefore);
 
+      // password_reset cooldown is independent of email_verification, so the first request succeeds
       const existingRes = await request(app)
         .post('/api/v1/auth/recover')
         .send({ email: validUser.email });
@@ -673,7 +790,10 @@ describe('Auth API integration', () => {
       await waitMicrotaskTick();
       expect(sentEmails.length).toBe(emailsBefore + 1);
 
-      // Immediate second request is suppressed by cooldown
+      const firstResetTokenRow = store.authTokens.find((t) => t.type === 'password_reset');
+      expect(firstResetTokenRow).toBeTruthy();
+
+      // Immediate second request is suppressed by the 60s password_reset cooldown
       const suppressedRes = await request(app)
         .post('/api/v1/auth/recover')
         .send({ email: validUser.email });
@@ -681,6 +801,17 @@ describe('Auth API integration', () => {
       expect(suppressedRes.body.message).toBe(unknownRes.body.message);
       await waitMicrotaskTick();
       expect(sentEmails.length).toBe(emailsBefore + 1);
+
+      // After cooldown expires, a new password_reset token is issued and the previous one is revoked
+      firstResetTokenRow.created_at = new Date(Date.now() - 61_000);
+      const afterCooldownRes = await request(app)
+        .post('/api/v1/auth/recover')
+        .send({ email: validUser.email });
+      expect(afterCooldownRes.status).toBe(200);
+      expect(afterCooldownRes.body.message).toBe(unknownRes.body.message);
+      await waitMicrotaskTick();
+      expect(sentEmails.length).toBe(emailsBefore + 2);
+      expect(firstResetTokenRow.revoked_at).toBeInstanceOf(Date);
     });
 
     it('validates recover token via GET /api/v1/auth/recover and resets password + revokes active sessions', async () => {
@@ -691,7 +822,6 @@ describe('Auth API integration', () => {
       });
       const activeRefresh = extractCookieValue(loginRes.headers['set-cookie'], 'refresh_token');
 
-      store.users[0].token_sent_at = new Date(Date.now() - 61_000);
       await request(app).post('/api/v1/auth/recover').send({ email: validUser.email });
       await waitMicrotaskTick();
       const recoverToken = extractLastEmailToken();
@@ -727,6 +857,20 @@ describe('Auth API integration', () => {
       expect(extractCookieValue(resetRes.headers['set-cookie'], 'access_token')).toBe('');
       expect(extractCookieValue(resetRes.headers['set-cookie'], 'refresh_token')).toBe('');
 
+      const resetTokenRow = store.authTokens.find(
+        (t) => t.type === 'password_reset' && t.token_hash === hashToken(recoverToken)
+      );
+      expect(resetTokenRow.used_at).toBeInstanceOf(Date);
+
+      // Reusing the same password_reset token is rejected
+      const reuseRes = await request(app).post('/api/v1/auth/reset-password').send({
+        token: recoverToken,
+        password: 'AnotherPassword1!',
+        confirmPassword: 'AnotherPassword1!',
+      });
+      expect(reuseRes.status).toBe(400);
+      expect(reuseRes.body.message).toBe('Enlace invalido o expirado');
+
       // Prior refresh token was revoked
       const refreshAfterReset = await request(app)
         .post('/api/v1/auth/refresh-token')
@@ -745,6 +889,79 @@ describe('Auth API integration', () => {
         password: newPassword,
       });
       expect(newLogin.status).toBe(200);
+    });
+
+    it('rejects an expired password_reset token', async () => {
+      await registerAndVerifyUser();
+      await request(app).post('/api/v1/auth/recover').send({ email: validUser.email });
+      await waitMicrotaskTick();
+      const recoverToken = extractLastEmailToken();
+
+      const resetTokenRow = store.authTokens.find(
+        (t) => t.type === 'password_reset' && t.token_hash === hashToken(recoverToken)
+      );
+      resetTokenRow.expires_at = new Date(Date.now() - 60_000);
+
+      const checkRes = await request(app)
+        .get('/api/v1/auth/recover')
+        .query({ token: recoverToken });
+      expect(checkRes.status).toBe(400);
+      expect(checkRes.body.message).toBe('Enlace invalido o expirado');
+
+      const resetRes = await request(app).post('/api/v1/auth/reset-password').send({
+        token: recoverToken,
+        password: 'NewPassword1!',
+        confirmPassword: 'NewPassword1!',
+      });
+      expect(resetRes.status).toBe(400);
+      expect(resetRes.body.message).toBe('Enlace invalido o expirado');
+
+      const oldLogin = await request(app).post('/api/v1/auth/login').send({
+        email: validUser.email,
+        password: validUser.password,
+      });
+      expect(oldLogin.status).toBe(200);
+    });
+
+    it('rejects an already-revoked password_reset token', async () => {
+      await registerAndVerifyUser();
+      await request(app).post('/api/v1/auth/recover').send({ email: validUser.email });
+      await waitMicrotaskTick();
+      const recoverToken = extractLastEmailToken();
+
+      const resetTokenRow = store.authTokens.find(
+        (t) => t.type === 'password_reset' && t.token_hash === hashToken(recoverToken)
+      );
+      resetTokenRow.revoked_at = new Date();
+
+      const checkRes = await request(app)
+        .get('/api/v1/auth/recover')
+        .query({ token: recoverToken });
+      expect(checkRes.status).toBe(400);
+      expect(checkRes.body.message).toBe('Enlace invalido o expirado');
+
+      const resetRes = await request(app).post('/api/v1/auth/reset-password').send({
+        token: recoverToken,
+        password: 'NewPassword1!',
+        confirmPassword: 'NewPassword1!',
+      });
+      expect(resetRes.status).toBe(400);
+      expect(resetRes.body.message).toBe('Enlace invalido o expirado');
+    });
+
+    it('rejects an email_verification token sent to POST /api/v1/auth/reset-password', async () => {
+      await request(app).post('/api/v1/auth/register').send(validUser);
+      await waitMicrotaskTick();
+      const verifyToken = extractLastEmailToken();
+
+      const resetRes = await request(app).post('/api/v1/auth/reset-password').send({
+        token: verifyToken,
+        password: 'NewPassword1!',
+        confirmPassword: 'NewPassword1!',
+      });
+      expect(resetRes.status).toBe(400);
+      expect(resetRes.body.message).toBe('Enlace invalido o expirado');
+      expect(store.authTokens[0].used_at).toBeNull();
     });
 
     it('POST /api/v1/auth/reset-password returns 400 for invalid token', async () => {
