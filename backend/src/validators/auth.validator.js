@@ -67,8 +67,15 @@ export default class AuthValidator {
         email: email,
         password: strongPassword,
         confirmPassword: Joi.valid(Joi.ref('password')).required().messages({ "any.only": "Las contraseñas no coinciden", "any.required": "Confirma tu contraseña" }),
-        companyName: Joi.string().trim().optional().allow(null, ''),
-        taxId: Joi.string().trim().optional().allow(null, '')
+        companyName: Joi.string().trim().max(255).optional().allow(null, '').messages({
+            "string.base": "El nombre de la empresa debe ser un texto válido",
+            "string.max": "El nombre de la empresa no puede superar los 255 caracteres",
+        }),
+        taxId: Joi.string().trim().max(11).optional().allow(null, '').pattern(/^(\d{9}|\d{11})$/).messages({
+            "string.base": "El RNC o cédula debe ser un texto válido",
+            "string.max": "Ingresa un RNC (9 dígitos) o cédula (11 dígitos) válido",
+            "string.pattern.base": "Ingresa un RNC (9 dígitos) o cédula (11 dígitos) válido",
+        })
     });
     static reset = Joi.object({
         password: strongPassword,

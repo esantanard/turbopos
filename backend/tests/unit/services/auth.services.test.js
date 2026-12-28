@@ -4,10 +4,14 @@ import jwt from 'jsonwebtoken';
 import { config } from '../../../src/config.js';
 import { pool } from '../../../src/db.js';
 import UserModel from '../../../src/models/users.models.js';
+import TenantsModel from '../../../src/models/tenants.models.js';
+import TenantMembershipModel from '../../../src/models/tenantMembership.models.js';
+import RoleModel from '../../../src/models/role.models.js';
 import RefreshTokensModel from '../../../src/models/refreshTokens.models.js';
 import { AuthTokens } from '../../../src/models/authTokens.models.js';
 import EmailService from '../../../src/services/email.services.js';
 import AuthService from '../../../src/services/auth.services.js';
+import AppError from '../../../src/utils/appError.js';
 import { hashToken } from '../../../src/utils/functions.js';
 
 function mockTransactionConnection() {
@@ -219,11 +223,28 @@ describe('AuthService', () => {
   });
 
   describe('signup', () => {
-    it('hashes password with bcrypt, creates user and verification token inside transaction, and sends verification email', async () => {
-      const conn = mockTransactionConnection();
-      const createSpy = vi
+    function mockSignupHappyPath(overrides = {}) {
+      const createUserSpy = vi
         .spyOn(UserModel, 'create')
         .mockResolvedValue({ id: 42, public_id: 'pub-new' });
+      const createTenantSpy = vi
+        .spyOn(TenantsModel, 'create')
+        .mockImplementation(async (payload) => ({
+          id: 100,
+          ...payload,
+        }));
+      const updateLastTenantSpy = vi
+        .spyOn(UserModel, 'updateLastTenantId')
+        .mockResolvedValue(true);
+      const createMembershipSpy = vi
+        .spyOn(TenantMembershipModel, 'create')
+        .mockResolvedValue({ id: 200, tenant_id: 100, user_id: 42, invitedBy: null });
+      const findRoleSpy = vi
+        .spyOn(RoleModel, 'findRoleModelBySlug')
+        .mockResolvedValue({ id: 1, name: 'Propietario', slug: 'owner' });
+      const assignRoleSpy = vi
+        .spyOn(TenantMembershipModel, 'assignRole')
+        .mockResolvedValue(true);
       const createTokenSpy = vi
         .spyOn(AuthTokens, 'create')
         .mockResolvedValue(true);
@@ -231,20 +252,68 @@ describe('AuthService', () => {
         .spyOn(EmailService, 'sendVerificationEmail')
         .mockResolvedValue();
 
+      return {
+        createUserSpy,
+        createTenantSpy,
+        updateLastTenantSpy,
+        createMembershipSpy,
+        findRoleSpy,
+        assignRoleSpy,
+        createTokenSpy,
+        emailSpy,
+        ...overrides,
+      };
+    }
+
+    it('hashes password with bcrypt, provisions individual tenant/membership/owner role and verification token inside transaction, and sends verification email', async () => {
+      const conn = mockTransactionConnection();
+      const spies = mockSignupHappyPath();
+
       const res = await AuthService.signup({
-        name: 'Ana',
+        name: '  Ana  ',
         email: 'ana@example.com',
         password: 'Password1!',
       });
 
-      expect(res).toEqual({ public_id: 'pub-new' });
-      const [createArg, createConn] = createSpy.mock.calls[0];
+      expect(res.public_id).toBe('pub-new');
+      expect(res.tenant).toEqual({
+        id: expect.stringMatching(/^[0-9a-f-]{36}$/),
+        name: 'Negocio de Ana',
+        slug: 'negocio-de-ana',
+        type: 'individual',
+      });
+
+      const [createArg, createConn] = spies.createUserSpy.mock.calls[0];
+      expect(createArg.name).toBe('Ana');
       expect(createArg.public_id).toMatch(/^[0-9a-f-]{36}$/);
       expect(await bcrypt.compare('Password1!', createArg.hashedPassword)).toBe(true);
       expect(createConn).toBe(conn);
 
-      const sentToken = emailSpy.mock.calls[0][1];
-      expect(createTokenSpy).toHaveBeenCalledWith(
+      expect(spies.createTenantSpy).toHaveBeenCalledWith(
+        {
+          public_id: res.tenant.id,
+          name: 'Negocio de Ana',
+          legal_name: null,
+          slug: 'negocio-de-ana',
+          tax_id: null,
+          owner_user_id: 42,
+          type: 'individual',
+        },
+        conn
+      );
+      expect(spies.updateLastTenantSpy).toHaveBeenCalledWith(100, 42, conn);
+      expect(spies.createMembershipSpy).toHaveBeenCalledWith(
+        { tenantId: 100, userId: 42, invitedBy: null },
+        conn
+      );
+      expect(spies.findRoleSpy).toHaveBeenCalledWith('owner', conn);
+      expect(spies.assignRoleSpy).toHaveBeenCalledWith(
+        { membershipId: 200, roleId: 1 },
+        conn
+      );
+
+      const sentToken = spies.emailSpy.mock.calls[0][1];
+      expect(spies.createTokenSpy).toHaveBeenCalledWith(
         {
           userId: 42,
           type: 'email_verification',
@@ -258,13 +327,174 @@ describe('AuthService', () => {
       expect(conn.release).toHaveBeenCalledTimes(1);
     });
 
+    it('creates a business tenant with trimmed companyName and normalized RNC or cédula', async () => {
+      mockTransactionConnection();
+      const spies = mockSignupHappyPath();
+
+      const rncRes = await AuthService.signup({
+        name: 'Ana',
+        email: 'ana@example.com',
+        password: 'Password1!',
+        companyName: '  Colmado La Esquina SRL  ',
+        taxId: '131123451',
+      });
+
+      expect(rncRes.tenant).toMatchObject({
+        name: 'Colmado La Esquina SRL',
+        slug: 'colmado-la-esquina-srl',
+        type: 'business',
+      });
+      expect(spies.createTenantSpy).toHaveBeenNthCalledWith(
+        1,
+        expect.objectContaining({
+          name: 'Colmado La Esquina SRL',
+          legal_name: 'Colmado La Esquina SRL',
+          slug: 'colmado-la-esquina-srl',
+          tax_id: '131-12345-1',
+          type: 'business',
+        }),
+        expect.anything()
+      );
+
+      await AuthService.signup({
+        name: 'Luis',
+        email: 'luis@example.com',
+        password: 'Password1!',
+        companyName: 'Ferretería Norte',
+        taxId: '00112345678',
+      });
+
+      expect(spies.createTenantSpy).toHaveBeenNthCalledWith(
+        2,
+        expect.objectContaining({
+          name: 'Ferretería Norte',
+          legal_name: 'Ferretería Norte',
+          tax_id: '001-1234567-8',
+          type: 'business',
+        }),
+        expect.anything()
+      );
+    });
+
+    it('retries slug collision on uq_tenants_slug and keeps candidate slug within 100 chars', async () => {
+      const conn = mockTransactionConnection();
+      const spies = mockSignupHappyPath();
+      const slugDupError = {
+        code: 'ER_DUP_ENTRY',
+        sqlMessage: "Duplicate entry '...' for key 'tenants.uq_tenants_slug'",
+      };
+      spies.createTenantSpy
+        .mockRejectedValueOnce(slugDupError)
+        .mockImplementationOnce(async (payload) => ({ id: 101, ...payload }));
+
+      const longCompanyName = 'a'.repeat(200);
+      const res = await AuthService.signup({
+        name: 'Ana',
+        email: 'ana@example.com',
+        password: 'Password1!',
+        companyName: longCompanyName,
+      });
+
+      expect(spies.createTenantSpy).toHaveBeenCalledTimes(2);
+      const firstSlug = spies.createTenantSpy.mock.calls[0][0].slug;
+      const retrySlug = spies.createTenantSpy.mock.calls[1][0].slug;
+      expect(firstSlug).toHaveLength(93);
+      expect(retrySlug).toMatch(/^a{93}-[a-f0-9]{6}$/);
+      expect(retrySlug).toHaveLength(100);
+      expect(res.tenant.slug).toBe(retrySlug);
+      expect(conn.commit).toHaveBeenCalledTimes(1);
+    });
+
+    it('throws, rolls back, and skips email when all 5 slug attempts collide', async () => {
+      const conn = mockTransactionConnection();
+      const spies = mockSignupHappyPath();
+      const slugDupError = {
+        code: 'ER_DUP_ENTRY',
+        sqlMessage: "Duplicate entry '...' for key 'tenants.uq_tenants_slug'",
+      };
+      spies.createTenantSpy.mockRejectedValue(slugDupError);
+
+      await expect(
+        AuthService.signup({
+          name: 'Ana',
+          email: 'ana@example.com',
+          password: 'Password1!',
+        })
+      ).rejects.toBe(slugDupError);
+
+      expect(spies.createTenantSpy).toHaveBeenCalledTimes(5);
+      expect(conn.rollback).toHaveBeenCalledTimes(1);
+      expect(conn.commit).not.toHaveBeenCalled();
+      expect(spies.emailSpy).not.toHaveBeenCalled();
+    });
+
+    it('throws without retrying, rolls back, and skips email on non-slug DB error', async () => {
+      const conn = mockTransactionConnection();
+      const spies = mockSignupHappyPath();
+      const otherErr = new Error('Connection lost');
+      spies.createTenantSpy.mockRejectedValueOnce(otherErr);
+
+      await expect(
+        AuthService.signup({
+          name: 'Ana',
+          email: 'ana@example.com',
+          password: 'Password1!',
+        })
+      ).rejects.toThrow('Connection lost');
+
+      expect(spies.createTenantSpy).toHaveBeenCalledTimes(1);
+      expect(conn.rollback).toHaveBeenCalledTimes(1);
+      expect(conn.commit).not.toHaveBeenCalled();
+      expect(spies.emailSpy).not.toHaveBeenCalled();
+    });
+
+    it('throws 400 AppError on uq_users_email duplicate and rethrows other user creation errors', async () => {
+      const conn1 = mockTransactionConnection();
+      const emailSpy = vi.spyOn(EmailService, 'sendVerificationEmail');
+      vi.spyOn(UserModel, 'create').mockRejectedValueOnce({
+        code: 'ER_DUP_ENTRY',
+        sqlMessage: "Duplicate entry 'ana@example.com' for key 'users.uq_users_email'",
+      });
+
+      await expect(
+        AuthService.signup({
+          name: 'Ana',
+          email: 'ana@example.com',
+          password: 'Password1!',
+        })
+      ).rejects.toMatchObject({
+        name: 'AppError',
+        statusCode: 400,
+        message: 'Email ya existe',
+      });
+      expect(conn1.rollback).toHaveBeenCalledTimes(1);
+      expect(conn1.commit).not.toHaveBeenCalled();
+      expect(emailSpy).not.toHaveBeenCalled();
+
+      const conn2 = mockTransactionConnection();
+      const dbErr = new Error('Deadlock detected');
+      vi.spyOn(UserModel, 'create').mockRejectedValueOnce(dbErr);
+
+      let caught;
+      try {
+        await AuthService.signup({
+          name: 'Ana',
+          email: 'ana@example.com',
+          password: 'Password1!',
+        });
+      } catch (err) {
+        caught = err;
+      }
+      expect(caught).toBe(dbErr);
+      expect(caught).not.toBeInstanceOf(AppError);
+      expect(conn2.rollback).toHaveBeenCalledTimes(1);
+      expect(emailSpy).not.toHaveBeenCalled();
+    });
+
     it('still succeeds if verification email sending rejects', async () => {
       mockTransactionConnection();
-      vi.spyOn(UserModel, 'create').mockResolvedValue({ id: 42, public_id: 'pub-new' });
-      vi.spyOn(AuthTokens, 'create').mockResolvedValue(true);
-      vi.spyOn(EmailService, 'sendVerificationEmail').mockRejectedValue(
-        new Error('SMTP down')
-      );
+      const spies = mockSignupHappyPath();
+      spies.emailSpy.mockRejectedValue(new Error('SMTP down'));
       vi.spyOn(console, 'log').mockImplementation(() => {});
 
       const res = await AuthService.signup({
@@ -273,14 +503,26 @@ describe('AuthService', () => {
         password: 'Password1!',
       });
 
-      expect(res).toEqual({ public_id: 'pub-new' });
+      expect(res).toEqual({
+        public_id: 'pub-new',
+        tenant: {
+          id: expect.stringMatching(/^[0-9a-f-]{36}$/),
+          name: 'Negocio de Ana',
+          slug: 'negocio-de-ana',
+          type: 'individual',
+        },
+      });
     });
 
-    it('rolls back transaction and does not send email when creating verification token fails', async () => {
+    it.each([
+      ['updateLastTenantId fails', (s) => s.updateLastTenantSpy.mockResolvedValue(false), 'No se pudo asignar el tenant al usuario'],
+      ['owner role is missing', (s) => s.findRoleSpy.mockResolvedValue(null), 'No se encontró el rol en el sistema'],
+      ['assignRole fails', (s) => s.assignRoleSpy.mockResolvedValue(false), 'No se pudo asignar el rol a la membresia'],
+      ['verification token creation fails', (s) => s.createTokenSpy.mockResolvedValue(false), 'No se pudo crear el token de verificación'],
+    ])('rolls back transaction and does not send email when %s', async (_label, failSetup, expectedMsg) => {
       const conn = mockTransactionConnection();
-      vi.spyOn(UserModel, 'create').mockResolvedValue({ id: 42, public_id: 'pub-new' });
-      vi.spyOn(AuthTokens, 'create').mockResolvedValue(false);
-      const emailSpy = vi.spyOn(EmailService, 'sendVerificationEmail');
+      const spies = mockSignupHappyPath();
+      failSetup(spies);
 
       await expect(
         AuthService.signup({
@@ -288,12 +530,12 @@ describe('AuthService', () => {
           email: 'ana@example.com',
           password: 'Password1!',
         })
-      ).rejects.toThrow('No se pudo crear el token de verificación');
+      ).rejects.toThrow(expectedMsg);
 
       expect(conn.rollback).toHaveBeenCalledTimes(1);
       expect(conn.commit).not.toHaveBeenCalled();
       expect(conn.release).toHaveBeenCalledTimes(1);
-      expect(emailSpy).not.toHaveBeenCalled();
+      expect(spies.emailSpy).not.toHaveBeenCalled();
     });
   });
 

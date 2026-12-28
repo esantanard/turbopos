@@ -142,4 +142,29 @@ describe('UserModel (auth queries)', () => {
       7,
     ]);
   });
+
+  it('updateLastTenantId binds [tenantId, userId] in order and supports custom db connection', async () => {
+    const executeSpy = vi
+      .spyOn(pool, 'execute')
+      .mockResolvedValueOnce([{ affectedRows: 1 }])
+      .mockResolvedValueOnce([{ affectedRows: 0 }]);
+
+    expect(await UserModel.updateLastTenantId(10, 42)).toBe(true);
+    expect(await UserModel.updateLastTenantId(10, 999)).toBe(false);
+    expect(executeSpy.mock.calls[0][0]).toBe(
+      'UPDATE users SET last_tenant_id = ? WHERE id = ?'
+    );
+    expect(executeSpy.mock.calls[0][1]).toEqual([10, 42]);
+
+    executeSpy.mockClear();
+    const customDb = {
+      execute: vi.fn().mockResolvedValueOnce([{ affectedRows: 1 }]),
+    };
+    expect(await UserModel.updateLastTenantId(5, 7, customDb)).toBe(true);
+    expect(executeSpy).not.toHaveBeenCalled();
+    expect(customDb.execute).toHaveBeenCalledWith(
+      'UPDATE users SET last_tenant_id = ? WHERE id = ?',
+      [5, 7]
+    );
+  });
 });

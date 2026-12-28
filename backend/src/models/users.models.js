@@ -12,11 +12,13 @@ export default class UserModel {
     }
 
     static create = async ({ name, public_id, email, hashedPassword }, db = pool) => {
+
         const [result] = await db.execute('INSERT INTO users (name, public_id, email, password) VALUES (?, ?, ?, ?)', [name, public_id, email, hashedPassword]);
 
         return { id: result.insertId, public_id }
     }
 
+    //Borrar
     static updateUserModel = async ({ public_id, name, email, password }) => {
         const [result] = await pool.execute(`UPDATE users
             SET name = IFNULL(?, name),
@@ -26,6 +28,12 @@ export default class UserModel {
         return {
             affectedRows: result.affectedRows > 0
         }
+    }
+
+    static updateLastTenantId = async (tenantId, userId, db = pool) => {
+        const [result] = await db.execute('UPDATE users SET last_tenant_id = ? WHERE id = ?', [tenantId, userId]);
+
+        return result.affectedRows > 0;
     }
 
     static findUserForLogin = async (email) => {

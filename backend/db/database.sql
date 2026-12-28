@@ -172,6 +172,7 @@ CREATE TABLE tenant_memberships (
     CONSTRAINT fk_membership_invited_by FOREIGN KEY (invited_by) REFERENCES users(id) ON DELETE SET NULL
 );
 
+//Verificar necesidad
 CREATE TABLE roles_permissions (
     role_id INT UNSIGNED NOT NULL,
     permission_id INT UNSIGNED NOT NULL,

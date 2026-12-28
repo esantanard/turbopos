@@ -4,20 +4,29 @@ import UserModel from "../models/users.models.js";
 import { config } from '../config.js';
 import { compare, hash } from 'bcrypt';
 import EmailService from './email.services.js';
-import { generateRefreshToken, generateToken, hashToken } from '../utils/functions.js';
+import { companySlug, generateRefreshToken, generateToken, hashToken, isDuplicatedKeyErr, normalizeTaxId } from '../utils/functions.js';
 import RefreshTokensModel from '../models/refreshTokens.models.js';
 import { AuthTokens } from '../models/authTokens.models.js';
 import { withTransaction } from '../db.js';
+import AppError from '../utils/appError.js';
+import TenantsModel from '../models/tenants.models.js';
+import RoleModel from '../models/role.models.js';
+import TenantMembershipModel from '../models/tenantMembership.models.js';
 
 const ACCESS_TOKEN_TTL = '15m'
 const REFRESH_TOKEN_DAYS = 30;
 const REFRESH_REUSE_GRACE_SECONDS = 15;
 const EMAIL_RESEND_TOKEN_COOLDOWN = 60;
+const MAX_TENANT_SLUG_LENGTH = 100;
+const SLUG_SUFFIX_BYTES = 3; // 6 caracteres hex
+const MAX_BASE_SLUG_LENGTH = MAX_TENANT_SLUG_LENGTH - (SLUG_SUFFIX_BYTES * 2 + 1); // 93
+const MAX_TENANT_SLUG_ATTEMPTS = 5;
 
 export default class AuthService {
     static async login(email, password, meta = {}) {
         const user = await UserModel.findUserForLogin(email);
 
+        //Corregir
         if (!user || !(await compare(password, user.password))) {
             return { status: 'invalid' }
         }
@@ -26,11 +35,24 @@ export default class AuthService {
             return { status: 'unverified' }
         }
 
+        const tenant = await TenantsModel.findTenantByUser(user.id);
+        const role = await TenantMembershipModel.findRolesByTenantAndUser({ tenantId: tenant.id, userId: user.id });
+
         const userData = {
-            id: user.public_id,
+            publicId: user.public_id,
             name: user.name,
             email: user.email,
-        };
+            role: role[0].slug
+        }
+
+        const userId = user.id
+
+        const tenantData = {
+            publicId: tenant.public_id,
+            name: tenant.name, slug: tenant.slug,
+            type: tenant.type,
+            status: tenant.status
+        }
 
         const token = jwt.sign(userData, config.jwtSecretKey, {
             algorithm: 'HS256',
@@ -39,14 +61,16 @@ export default class AuthService {
 
         const { token: newRefreshToken, tokenHash, expiresAt } = generateRefreshToken(REFRESH_TOKEN_DAYS);
 
-        await RefreshTokensModel.create({
-            userId: user.id,
-            tokenHash,
-            familyId: crypto.randomUUID(),
-            expiresAt,
-            userAgent: meta.userAgent ?? null,
-            ip: meta.ip ?? null
-        });
+        await withTransaction(async (conn) => {
+            await RefreshTokensModel.create({
+                userId: userId,
+                tokenHash,
+                familyId: crypto.randomUUID(),
+                expiresAt,
+                userAgent: meta.userAgent ?? null,
+                ip: meta.ip ?? null
+            }, conn);
+        })
 
         return {
             status: "ok",
@@ -54,6 +78,7 @@ export default class AuthService {
             refreshToken: newRefreshToken,
             refreshExpiresAt: expiresAt,
             user: userData,
+            tenant: tenantData
         };
     }
 
@@ -86,7 +111,7 @@ export default class AuthService {
             return { status: 'reused' }
         }
 
-        //Otra pestaña roto el token
+        //Otra pestaña rotó el token
         if (rotation.status === 'race') {
             return { status: 'race' }
         }
@@ -100,7 +125,7 @@ export default class AuthService {
         }
 
         const userData = {
-            id: session.public_id,
+            publicId: session.public_id,
             name: session.name,
             email: session.email
         }
@@ -126,35 +151,137 @@ export default class AuthService {
         }
     }
 
-    static signup = async ({ name, email, password }) => {
-        const public_id = crypto.randomUUID();
+    static signup = async ({ name, email, password, companyName, taxId }) => {
+        const userPublicId = crypto.randomUUID();
+        const tenantPublicId = crypto.randomUUID();
+        const userName = name.trim();
+        const trimmedCompanyName = typeof companyName === 'string' ? companyName.trim() : '';
+        const isBusiness = trimmedCompanyName.length > 0;
+        const tenantType = isBusiness ? 'business' : 'individual';
+        const tenantName = isBusiness ? trimmedCompanyName : `Negocio de ${userName}`;
+        const tenantLegalName = isBusiness ? trimmedCompanyName : null;
+        const tax_id = normalizeTaxId(taxId);
+        const slug = companySlug(tenantName, MAX_BASE_SLUG_LENGTH);
+
         const hashedPassword = await hash(password, 12);
         const { token,
             tokenHash,
             tokenExpirationAt
         } = generateToken();
 
-        const user = await withTransaction(async (conn) => {
-            const createdUser = await UserModel.create({ name, public_id, email, hashedPassword }, conn);
+        const result = await withTransaction(async (conn) => {
+            let user = null;
 
-            if (!createdUser) {
+            try {
+                user = await UserModel.create({
+                    name: userName,
+                    public_id: userPublicId,
+                    email,
+                    hashedPassword
+                },
+                    conn
+                );
+            } catch (err) {
+                if (isDuplicatedKeyErr(err, 'uq_users_email')) {
+                    throw new AppError('Email ya existe', 400)
+                }
+                throw err
+            }
+
+            if (!user?.id) {
                 throw new Error('No se pudo crear el usuario');
             }
 
-            const tokenCreated = await AuthTokens.create({ userId: createdUser.id, type: 'email_verification', tokenHash, expiresAt: tokenExpirationAt }, conn);
+            let tenant = null;
+            for (let attempts = 0; attempts < MAX_TENANT_SLUG_ATTEMPTS; attempts += 1) {
+
+                const candidateSlug = attempts === 0 ? slug : `${slug}-${crypto.randomBytes(SLUG_SUFFIX_BYTES).toString('hex')}`;
+
+                try {
+                    tenant = await TenantsModel.create({
+                        public_id: tenantPublicId,
+                        name: tenantName,
+                        legal_name: tenantLegalName,
+                        slug: candidateSlug,
+                        tax_id: tax_id,
+                        owner_user_id: user.id,
+                        type: tenantType
+                    }, conn);
+                    break;
+                } catch (err) {
+                    if (
+                        isDuplicatedKeyErr(err, 'uq_tenants_slug') && attempts < MAX_TENANT_SLUG_ATTEMPTS - 1
+                    ) {
+                        continue
+                    }
+                    throw err;
+                }
+            }
+
+            if (!tenant?.id) {
+                throw new Error('No se pudo crear el tenant')
+            }
+
+            const linked = await UserModel.updateLastTenantId(
+                tenant.id,
+                user.id,
+                conn
+            );
+            if (!linked) {
+                throw new Error('No se pudo asignar el tenant al usuario')
+            }
+
+            const membership = await TenantMembershipModel.create({
+                tenantId: tenant.id,
+                userId: user.id,
+                invitedBy: null
+            }, conn)
+            if (!membership?.id) {
+                throw new Error('No se pudo crear la membresia del tenant')
+            }
+
+            const roleOwner = await RoleModel.findRoleModelBySlug('owner', conn);
+            if (!roleOwner) {
+                throw new Error('No se encontró el rol en el sistema')
+            }
+
+            const roleAssigned = await TenantMembershipModel.assignRole({
+                membershipId: membership.id,
+                roleId: roleOwner.id
+            }, conn)
+            if (!roleAssigned) {
+                throw new Error('No se pudo asignar el rol a la membresia')
+            }
+
+            const tokenCreated = await AuthTokens.create({
+                userId: user.id,
+                type: 'email_verification',
+                tokenHash,
+                expiresAt: tokenExpirationAt
+            },
+                conn
+            );
 
             if (!tokenCreated) {
                 throw new Error('No se pudo crear el token de verificación');
             }
 
-            return { public_id: createdUser.public_id };
+            return {
+                public_id: user.public_id,
+                tenant: {
+                    id: tenant.public_id,
+                    name: tenant.name,
+                    slug: tenant.slug,
+                    type: tenant.type
+                }
+            };
         })
 
         void EmailService.sendVerificationEmail(email, token).catch((err) => {
-            console.log("[auth] Email registro no pudo ser enviado")
+            console.log("[auth] Email de registro no pudo ser enviado")
         });
 
-        return user;
+        return result;
     }
 
     static async verifyEmail(token) {
@@ -253,10 +380,11 @@ export default class AuthService {
             const payload = jwt.verify(token, config.jwtSecretKey, {
                 algorithms: ['HS256']
             });
-            const user = await UserModel.findUserByPublicId(payload.id);
+
+            const user = await UserModel.findUserByPublicId(payload.publicId);
             if (!user) return null;
             return {
-                id: user.public_id,
+                publicId: user.public_id,
                 name: user.name,
                 email: user.email,
             };

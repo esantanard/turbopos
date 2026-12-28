@@ -3,6 +3,9 @@ import {
   generateToken,
   generateRefreshToken,
   hashToken,
+  companySlug,
+  normalizeTaxId,
+  isDuplicatedKeyErr,
 } from '../../../src/utils/functions.js';
 
 describe('Token utility functions', () => {
@@ -73,6 +76,97 @@ describe('Token utility functions', () => {
       expect(result.expiresAt.getTime()).toBe(
         now.getTime() + 7 * 24 * 60 * 60 * 1000
       );
+    });
+  });
+});
+
+describe('Tenant and error utility functions', () => {
+  describe('companySlug', () => {
+    it('normalizes diacritics, lowercases, trims, collapses separators, and strips outer hyphens', () => {
+      expect(companySlug('  Colmado La Esquina, S.R.L.!  ')).toBe(
+        'colmado-la-esquina-s-r-l'
+      );
+      expect(companySlug('Café Árbol Ñandú')).toBe('cafe-arbol-nandu');
+    });
+
+    it('enforces maxLength and strips trailing hyphen introduced by slicing', () => {
+      expect(companySlug('hola-mundo', 5)).toBe('hola');
+      const longSlug = companySlug('a'.repeat(120), 93);
+      expect(longSlug).toHaveLength(93);
+      expect(longSlug).toBe('a'.repeat(93));
+    });
+
+    it('falls back to negocio for empty, punctuation-only, null, or undefined input', () => {
+      expect(companySlug('')).toBe('negocio');
+      expect(companySlug('   ')).toBe('negocio');
+      expect(companySlug('---!!!')).toBe('negocio');
+      expect(companySlug(null)).toBe('negocio');
+      expect(companySlug(undefined)).toBe('negocio');
+    });
+  });
+
+  describe('normalizeTaxId', () => {
+    it('returns null for non-strings, empty/whitespace strings, or non-digit characters', () => {
+      expect(normalizeTaxId(null)).toBeNull();
+      expect(normalizeTaxId(undefined)).toBeNull();
+      expect(normalizeTaxId(131123451)).toBeNull();
+      expect(normalizeTaxId('')).toBeNull();
+      expect(normalizeTaxId('   ')).toBeNull();
+      expect(normalizeTaxId('abcdefghi')).toBeNull();
+      expect(normalizeTaxId('131-1234a-1')).toBeNull();
+    });
+
+    it('formats 9-digit RNC values (raw, hyphenated, or spaced) to XXX-XXXXX-X', () => {
+      expect(normalizeTaxId('131123451')).toBe('131-12345-1');
+      expect(normalizeTaxId(' 131-12345-1 ')).toBe('131-12345-1');
+      expect(normalizeTaxId('131 12345 1')).toBe('131-12345-1');
+    });
+
+    it('formats 11-digit cédula values (raw, hyphenated, or spaced) to XXX-XXXXXXX-X', () => {
+      expect(normalizeTaxId('00112345678')).toBe('001-1234567-8');
+      expect(normalizeTaxId('001-1234567-8')).toBe('001-1234567-8');
+      expect(normalizeTaxId(' 001 1234567 8 ')).toBe('001-1234567-8');
+    });
+
+    it('returns null for all-digit strings whose length is neither 9 nor 11', () => {
+      expect(normalizeTaxId(' 12345 ')).toBeNull();
+      expect(normalizeTaxId('1234567890')).toBeNull();
+    });
+  });
+
+  describe('isDuplicatedKeyErr', () => {
+    it('returns false for null, undefined, or non-ER_DUP_ENTRY errors', () => {
+      expect(isDuplicatedKeyErr(null)).toBe(false);
+      expect(isDuplicatedKeyErr(undefined)).toBe(false);
+      expect(isDuplicatedKeyErr({ code: 'ER_PARSE_ERROR', sqlMessage: 'uq_users_email' }, 'uq_users_email')).toBe(false);
+    });
+
+    it('returns true when code is ER_DUP_ENTRY and keyName is omitted', () => {
+      expect(isDuplicatedKeyErr({ code: 'ER_DUP_ENTRY' })).toBe(true);
+    });
+
+    it('matches keyName against sqlMessage or message and returns false otherwise', () => {
+      expect(
+        isDuplicatedKeyErr(
+          { code: 'ER_DUP_ENTRY', sqlMessage: "Duplicate entry 'a@b.com' for key 'users.uq_users_email'" },
+          'uq_users_email'
+        )
+      ).toBe(true);
+      expect(
+        isDuplicatedKeyErr(
+          { code: 'ER_DUP_ENTRY', message: "Duplicate entry 'foo' for key 'tenants.uq_tenants_slug'" },
+          'uq_tenants_slug'
+        )
+      ).toBe(true);
+      expect(
+        isDuplicatedKeyErr(
+          { code: 'ER_DUP_ENTRY', sqlMessage: "Duplicate entry 'foo' for key 'tenants.uq_tenants_slug'" },
+          'uq_users_email'
+        )
+      ).toBe(false);
+      expect(
+        isDuplicatedKeyErr({ code: 'ER_DUP_ENTRY' }, 'uq_users_email')
+      ).toBe(false);
     });
   });
 });

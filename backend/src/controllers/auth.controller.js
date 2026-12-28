@@ -57,6 +57,7 @@ export default class AuthController {
                 ok: true,
                 message: "Ingreso exitoso",
                 user: result.user,
+                tenant: result.tenant,
                 access_token: result.token,
                 refresh_token: result.refreshToken
             })
@@ -67,7 +68,8 @@ export default class AuthController {
         res.status(200).json({
             ok: true,
             message: "Ingreso exitoso",
-            user: result.user
+            user: result.user,
+            tenant: result.tenant,
         });
     }
 
@@ -76,7 +78,8 @@ export default class AuthController {
 
         return res.status(200).json({
             ok: true,
-            user: req.user
+            user: req.user,
+            tenant: req.tenant
         });
 
     }
@@ -142,13 +145,14 @@ export default class AuthController {
     }
 
     static register = async (req, res) => {
-        const { name, email, password } = req.body;
+        const { name, email, password, companyName, taxId } = req.body;
+
         const user = await UserModel.findUserByEmail({ email });
         if (user) {
             throw new AppError("El usuario ya existe", 400);
         }
 
-        const result = await AuthService.signup({ name, email, password });
+        const result = await AuthService.signup({ name, email, password, companyName, taxId });
 
         return res.status(201).json({
             id: result.public_id,

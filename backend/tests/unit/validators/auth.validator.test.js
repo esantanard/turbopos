@@ -106,6 +106,110 @@ describe('AuthValidator', () => {
 
       expect(error.details[0].message).toBe('Confirma tu contraseña');
     });
+
+    it('accepts valid trimmed companyName and 9- or 11-digit taxId', () => {
+      const rncRes = AuthValidator.register.validate({
+        name: 'Ana Perez',
+        email: 'ana@example.com',
+        password: VALID_PASSWORD,
+        confirmPassword: VALID_PASSWORD,
+        companyName: `  ${'Colmado '.repeat(31).trim()}  `,
+        taxId: '  131123451  ',
+      });
+      expect(rncRes.error).toBeUndefined();
+      expect(rncRes.value.taxId).toBe('131123451');
+
+      const maxCompany = 'a'.repeat(255);
+      const cedulaRes = AuthValidator.register.validate({
+        name: 'Ana Perez',
+        email: 'ana@example.com',
+        password: VALID_PASSWORD,
+        confirmPassword: VALID_PASSWORD,
+        companyName: `  ${maxCompany}  `,
+        taxId: '  00112345678  ',
+      });
+      expect(cedulaRes.error).toBeUndefined();
+      expect(cedulaRes.value.companyName).toBe(maxCompany);
+      expect(cedulaRes.value.taxId).toBe('00112345678');
+    });
+
+    it.each([
+      ['null', null],
+      ['empty string', ''],
+      ['whitespace only', '   '],
+    ])('accepts optional companyName and taxId when %s', (_label, optionalVal) => {
+      const { error, value } = AuthValidator.register.validate({
+        name: 'Ana Perez',
+        email: 'ana@example.com',
+        password: VALID_PASSWORD,
+        confirmPassword: VALID_PASSWORD,
+        companyName: optionalVal,
+        taxId: optionalVal,
+      });
+
+      expect(error).toBeUndefined();
+      const expected = optionalVal === '   ' ? '' : optionalVal;
+      expect(value.companyName).toBe(expected);
+      expect(value.taxId).toBe(expected);
+    });
+
+    it('rejects companyName longer than 255 characters or non-string', () => {
+      const tooLong = AuthValidator.register.validate({
+        name: 'Ana Perez',
+        email: 'ana@example.com',
+        password: VALID_PASSWORD,
+        confirmPassword: VALID_PASSWORD,
+        companyName: 'a'.repeat(256),
+      });
+      expect(tooLong.error.details[0].message).toBe(
+        'El nombre de la empresa no puede superar los 255 caracteres'
+      );
+
+      const nonString = AuthValidator.register.validate({
+        name: 'Ana Perez',
+        email: 'ana@example.com',
+        password: VALID_PASSWORD,
+        confirmPassword: VALID_PASSWORD,
+        companyName: 12345,
+      });
+      expect(nonString.error.details[0].message).toBe(
+        'El nombre de la empresa debe ser un texto válido'
+      );
+    });
+
+    it.each([
+      ['8 digits', '12345678'],
+      ['10 digits', '1234567890'],
+      ['12 digits', '123456789012'],
+      ['hyphenated cédula', '001-1234567-8'],
+      ['letters', 'abcdefghi'],
+    ])('rejects invalid taxId (%s)', (_label, taxId) => {
+      const { error } = AuthValidator.register.validate({
+        name: 'Ana Perez',
+        email: 'ana@example.com',
+        password: VALID_PASSWORD,
+        confirmPassword: VALID_PASSWORD,
+        taxId,
+      });
+
+      expect(error.details[0].message).toBe(
+        'Ingresa un RNC (9 dígitos) o cédula (11 dígitos) válido'
+      );
+    });
+
+    it('rejects non-string taxId with Spanish message', () => {
+      const { error } = AuthValidator.register.validate({
+        name: 'Ana Perez',
+        email: 'ana@example.com',
+        password: VALID_PASSWORD,
+        confirmPassword: VALID_PASSWORD,
+        taxId: 131123451,
+      });
+
+      expect(error.details[0].message).toBe(
+        'El RNC o cédula debe ser un texto válido'
+      );
+    });
   });
 
   describe('reset', () => {

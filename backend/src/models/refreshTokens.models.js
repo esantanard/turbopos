@@ -9,8 +9,8 @@ function sanitizeIp(ip) {
 }
 
 export default class RefreshTokensModel {
-    static create = async ({ userId, tokenHash, familyId, expiresAt, userAgent = null, ip = null }) => {
-        const [result] = await pool.execute(
+    static create = async ({ userId, tokenHash, familyId, expiresAt, userAgent = null, ip = null }, db = pool) => {
+        const [result] = await db.execute(
             'INSERT INTO refresh_tokens (user_id, token_hash, family_id, expires_at, user_agent, ip) VALUES (?, ?, ?, ?, ?, ?)',
             [userId, tokenHash, familyId, expiresAt, sanitizeUserAgent(userAgent), sanitizeIp(ip)]
         );

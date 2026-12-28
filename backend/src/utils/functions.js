@@ -27,3 +27,46 @@ export const hashToken = (token) => {
     const tokenHash = crypto.createHash('sha256').update(token).digest('hex');
     return tokenHash;
 }
+
+export const companySlug = (text, maxLength = 100) => {
+    const slug = String(text ?? "")
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .toLowerCase()
+        .trim()
+        .replace(/[^a-z0-9]+/g, "-")
+        .replace(/^-+|-+$/g, "")
+        .slice(0, maxLength)
+        .replace(/-+$/g, "");
+
+    return slug || 'negocio'
+};
+
+
+export const normalizeTaxId = (value) => {
+    if (typeof value !== 'string') return null;
+
+    const trimmed = value.trim();
+    if (!trimmed) return null
+
+    const digits = trimmed.replace(/[\s-]+/g, '');
+    if (!/^\d+$/.test(digits)) return null;
+
+    if (digits.length === 9) {
+        return `${digits.slice(0, 3)}-${digits.slice(3, 8)}-${digits.slice(8)}`
+    }
+
+    if (digits.length === 11) {
+        return `${digits.slice(0, 3)}-${digits.slice(3, 10)}-${digits.slice(10)}`
+    }
+
+    return null
+}
+
+export const isDuplicatedKeyErr = (err, keyName) => {
+    if (err?.code !== 'ER_DUP_ENTRY') return false;
+    if (!keyName) return true;
+
+    const details = err?.sqlMessage || err?.message || '';
+    return details.includes(keyName)
+}

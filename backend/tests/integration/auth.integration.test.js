@@ -13,15 +13,33 @@ vi.mock('../../src/utils/mailer.js', () => ({
 import { createApp } from '../../src/app.js';
 import { pool } from '../../src/db.js';
 import UserModel from '../../src/models/users.models.js';
+import TenantsModel from '../../src/models/tenants.models.js';
+import TenantMembershipModel from '../../src/models/tenantMembership.models.js';
+import RoleModel from '../../src/models/role.models.js';
 import RefreshTokensModel from '../../src/models/refreshTokens.models.js';
 import { AuthTokens } from '../../src/models/authTokens.models.js';
 import { hashToken } from '../../src/utils/functions.js';
 
 function createAuthFakeStore() {
   let nextUserId = 1;
+  let nextTenantId = 1;
+  let nextMembershipId = 1;
   let nextTokenId = 1;
   let nextAuthTokenId = 1;
   const users = [];
+  const tenants = [];
+  const memberships = [];
+  const membershipRoles = [];
+  const roles = [
+    {
+      id: 1,
+      tenant_id: null,
+      name: 'Propietario',
+      slug: 'owner',
+      is_system: 1,
+      is_active: 1,
+    },
+  ];
   const authTokens = [];
   const refreshTokens = [];
 
@@ -47,9 +65,74 @@ function createAuthFakeStore() {
           name,
           email,
           password: hashedPassword,
+          last_tenant_id: null,
           email_verified_at: null,
         });
         return { id, public_id };
+      }
+    );
+
+    vi.spyOn(TenantsModel, 'create').mockImplementation(
+      async ({ public_id, name, legal_name, slug, tax_id, owner_user_id, type }) => {
+        if (tenants.some((t) => t.slug === slug)) {
+          throw {
+            code: 'ER_DUP_ENTRY',
+            sqlMessage: `Duplicate entry '${slug}' for key 'tenants.uq_tenants_slug'`,
+          };
+        }
+        const id = nextTenantId++;
+        const tenant = {
+          id,
+          public_id,
+          name,
+          legal_name: legal_name ?? null,
+          slug,
+          tax_id: tax_id ?? null,
+          owner_user_id,
+          type,
+        };
+        tenants.push(tenant);
+        return tenant;
+      }
+    );
+
+    vi.spyOn(UserModel, 'updateLastTenantId').mockImplementation(async (tenantId, userId) => {
+      const u = users.find((item) => item.id === userId);
+      if (!u) return false;
+      u.last_tenant_id = tenantId;
+      return true;
+    });
+
+    vi.spyOn(TenantMembershipModel, 'create').mockImplementation(
+      async ({ tenantId, userId, invitedBy = null }) => {
+        const id = nextMembershipId++;
+        const membership = {
+          id,
+          tenant_id: tenantId,
+          user_id: userId,
+          invitedBy,
+        };
+        memberships.push(membership);
+        return membership;
+      }
+    );
+
+    vi.spyOn(RoleModel, 'findRoleModelBySlug').mockImplementation(async (slug) => {
+      return (
+        roles.find(
+          (r) =>
+            r.tenant_id === null &&
+            r.slug === slug &&
+            r.is_system === 1 &&
+            r.is_active === 1
+        ) ?? null
+      );
+    });
+
+    vi.spyOn(TenantMembershipModel, 'assignRole').mockImplementation(
+      async ({ membershipId, roleId }) => {
+        membershipRoles.push({ membership_id: membershipId, role_id: roleId });
+        return true;
       }
     );
 
@@ -285,7 +368,7 @@ function createAuthFakeStore() {
     });
   };
 
-  return { users, authTokens, refreshTokens, bind };
+  return { users, tenants, memberships, membershipRoles, roles, authTokens, refreshTokens, bind };
 }
 
 function extractCookieValue(setCookieHeaders, cookieName) {
@@ -369,6 +452,129 @@ describe('Auth API integration', () => {
       const duplicate = await request(app).post('/api/v1/auth/register').send(validUser);
       expect(duplicate.status).toBe(400);
       expect(duplicate.body.message).toBe('El usuario ya existe');
+    });
+
+    it('provisions an individual tenant, links last_tenant_id, creates membership, and assigns owner role on registration', async () => {
+      const res = await request(app).post('/api/v1/auth/register').send(validUser);
+
+      expect(res.status).toBe(201);
+      expect(store.users).toHaveLength(1);
+      expect(store.tenants).toHaveLength(1);
+      expect(store.memberships).toHaveLength(1);
+      expect(store.membershipRoles).toHaveLength(1);
+
+      const user = store.users[0];
+      const tenant = store.tenants[0];
+      expect(tenant).toMatchObject({
+        name: `Negocio de ${validUser.name}`,
+        legal_name: null,
+        slug: 'negocio-de-ana-perez',
+        tax_id: null,
+        owner_user_id: user.id,
+        type: 'individual',
+      });
+      expect(user.last_tenant_id).toBe(tenant.id);
+      expect(store.memberships[0]).toMatchObject({
+        tenant_id: tenant.id,
+        user_id: user.id,
+        invitedBy: null,
+      });
+      expect(store.membershipRoles[0]).toEqual({
+        membership_id: store.memberships[0].id,
+        role_id: 1,
+      });
+    });
+
+    it('provisions business tenants with normalized RNC and cédula tax_id values', async () => {
+      const rncRes = await request(app)
+        .post('/api/v1/auth/register')
+        .send({
+          ...validUser,
+          email: 'owner-rnc@example.com',
+          companyName: 'Colmado La Esquina SRL',
+          taxId: '131123451',
+        });
+      expect(rncRes.status).toBe(201);
+      expect(store.tenants[0]).toMatchObject({
+        name: 'Colmado La Esquina SRL',
+        legal_name: 'Colmado La Esquina SRL',
+        slug: 'colmado-la-esquina-srl',
+        tax_id: '131-12345-1',
+        type: 'business',
+      });
+      expect(store.users[0].last_tenant_id).toBe(store.tenants[0].id);
+
+      const cedulaRes = await request(app)
+        .post('/api/v1/auth/register')
+        .send({
+          ...validUser,
+          email: 'owner-cedula@example.com',
+          companyName: 'Ferretería Norte',
+          taxId: '00112345678',
+        });
+      expect(cedulaRes.status).toBe(201);
+      expect(store.tenants[1]).toMatchObject({
+        name: 'Ferretería Norte',
+        legal_name: 'Ferretería Norte',
+        slug: 'ferreteria-norte',
+        tax_id: '001-1234567-8',
+        type: 'business',
+      });
+      expect(store.users[1].last_tenant_id).toBe(store.tenants[1].id);
+      expect(store.memberships).toHaveLength(2);
+      expect(store.membershipRoles).toEqual([
+        { membership_id: store.memberships[0].id, role_id: 1 },
+        { membership_id: store.memberships[1].id, role_id: 1 },
+      ]);
+    });
+
+    it('retries slug generation and assigns distinct slugs <= 100 chars when base slug collides', async () => {
+      const longCompany = 'b'.repeat(150);
+      const first = await request(app)
+        .post('/api/v1/auth/register')
+        .send({
+          ...validUser,
+          email: 'first-slug@example.com',
+          companyName: longCompany,
+        });
+      const second = await request(app)
+        .post('/api/v1/auth/register')
+        .send({
+          ...validUser,
+          email: 'second-slug@example.com',
+          companyName: longCompany,
+        });
+
+      expect(first.status).toBe(201);
+      expect(second.status).toBe(201);
+      expect(store.tenants).toHaveLength(2);
+      const [t1, t2] = store.tenants;
+      expect(t1.slug).not.toBe(t2.slug);
+      expect(t1.slug.length).toBeLessThanOrEqual(100);
+      expect(t2.slug.length).toBeLessThanOrEqual(100);
+      expect(t2.slug).toMatch(new RegExp(`^${t1.slug}-[a-f0-9]{6}$`));
+    });
+
+    it('rejects invalid taxId and overly long companyName with 400 and Spanish error messages', async () => {
+      for (const badTaxId of ['001-1234567-8', '12345', 'abcdefghi']) {
+        const res = await request(app)
+          .post('/api/v1/auth/register')
+          .send({ ...validUser, taxId: badTaxId });
+        expect(res.status).toBe(400);
+        expect(res.body.ok).toBe(false);
+        expect(res.body.errors?.taxId).toBe(
+          'Ingresa un RNC (9 dígitos) o cédula (11 dígitos) válido'
+        );
+      }
+
+      const longCompanyRes = await request(app)
+        .post('/api/v1/auth/register')
+        .send({ ...validUser, companyName: 'x'.repeat(256) });
+      expect(longCompanyRes.status).toBe(400);
+      expect(longCompanyRes.body.ok).toBe(false);
+      expect(longCompanyRes.body.errors?.companyName).toBe(
+        'El nombre de la empresa no puede superar los 255 caracteres'
+      );
     });
 
     it('blocks login with 403 EMAIL_NOT_VERIFIED before email is verified', async () => {

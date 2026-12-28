@@ -5,6 +5,7 @@ import cors from 'cors';
 import { config } from "./config.js";
 import usersRoutes from "./routes/users.routes.js";
 import authRoutes from "./routes/auth.routes.js";
+import tenantRoutes from "./routes/tenants.routes.js";
 import limiter from "./middlewares/limiter.middleware.js";
 import { errorHandler, notFoundHandler } from "./middlewares/error.middleware.js";
 
@@ -67,8 +68,9 @@ export function createApp() {
         });
     });
 
-    app.use("/api/v1", usersRoutes);
     app.use("/api/v1", authRoutes);
+    app.use("/api/v1", usersRoutes);
+    app.use("/api/v1", tenantRoutes);
 
     app.use(notFoundHandler);
     app.use(errorHandler);
