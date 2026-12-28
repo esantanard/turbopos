@@ -1,0 +1,15 @@
+{
+  "name": "@turbopos/design-tokens",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "main": "./src/tokens.js",
+  "exports": {
+    ".": "./src/tokens.js",
+    "./css": "./src/tokens.css"
+  },
+  "scripts": {
+    "sync": "node scripts/generate-css.mjs",
+    "check": "node scripts/generate-css.mjs --check"
+  }
+}
