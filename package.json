@@ -6,7 +6,8 @@
   "type": "module",
   "workspaces": [
     "frontend",
-    "backend"
+    "backend",
+    "packages/design-tokens"
   ],
   "engines": {
     "node": ">=20.6.0",
@@ -15,6 +16,8 @@
   "scripts": {
     "back": "npm run dev --workspace=backend",
     "front": "npm run dev --workspace=frontend",
+    "tokens:sync": "node packages/design-tokens/scripts/generate-css.mjs",
+    "tokens:check": "node packages/design-tokens/scripts/generate-css.mjs --check",
     "build": "npm run build --workspaces --if-present",
     "build:front": "npm run build --workspace=frontend",
     "preview:front": "npm run preview --workspace=frontend",
