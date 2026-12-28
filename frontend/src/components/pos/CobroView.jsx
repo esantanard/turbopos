@@ -265,7 +265,7 @@ export default function CobroView({
                       if (tapTimerRef.current) clearTimeout(tapTimerRef.current);
                       tapTimerRef.current = setTimeout(() => {
                         setTappedProductId(null);
-                      }, 260);
+                      }, 220);
                       onAddToCart(product.id);
                     }}
                     className={[
@@ -274,7 +274,7 @@ export default function CobroView({
                         ? 'border-light-primary dark:border-dark-primary'
                         : 'border-transparent',
                       isSelected
-                        ? 'bg-light-primary/[0.06] dark:bg-dark-primary/[0.09]'
+                        ? 'bg-light-primary-tint dark:bg-dark-primary-tint'
                         : 'bg-light-surface-container-lowest dark:bg-dark-surface-container-low',
                       isOut || isMaxed
                         ? 'opacity-60 cursor-not-allowed bg-light-surface-container-low dark:bg-dark-surface-container'
@@ -319,7 +319,7 @@ export default function CobroView({
                             Tope en ticket
                           </span>
                         ) : remaining <= 10 ? (
-                          <span className="px-1.5 py-0.5 rounded-full bg-warning-container text-on-warning-container dark:bg-[#452806] dark:text-[#FDE68A] text-[11px] font-semibold tabular-nums whitespace-nowrap">
+                          <span className="px-1.5 py-0.5 rounded-full bg-warning-container text-on-warning-container dark:bg-dark-warning-container dark:text-dark-on-warning-container text-[11px] font-semibold tabular-nums whitespace-nowrap">
                             Quedan {remaining}
                           </span>
                         ) : (
@@ -359,7 +359,7 @@ export default function CobroView({
       {/* Right: Active Ticket Panel (3 Fixed Zones) */}
       <aside
         aria-label="Ticket activo"
-        className="relative flex flex-col min-h-0 rounded-lg bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant shadow-[0_4px_18px_rgba(15,38,56,0.06)] dark:shadow-[0_6px_24px_rgba(0,0,0,0.32)] overflow-hidden"
+        className="relative flex flex-col min-h-0 rounded-lg bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant shadow-[var(--shadow-panel-light)] dark:shadow-[var(--shadow-panel-dark)] overflow-hidden"
       >
         {/* Zone 1: Header */}
         <div className="shrink-0 flex items-center justify-between gap-2 px-3.5 py-2.5 border-b border-light-outline-variant dark:border-dark-outline-variant">
@@ -599,7 +599,7 @@ export default function CobroView({
                     ? 'flex items-center justify-between gap-2 px-3 py-2 rounded-md bg-light-surface-container text-light-on-surface-variant dark:bg-dark-surface-container dark:text-dark-on-surface-variant text-[13px] font-semibold'
                     : cashReceived < totals.total
                       ? 'flex items-center justify-between gap-2 px-3 py-2 rounded-md bg-light-error-container text-light-on-error-container dark:bg-dark-error-container dark:text-dark-on-error-container text-[13px] font-semibold'
-                      : 'flex items-center justify-between gap-2 px-3 py-2 rounded-md bg-success-container text-on-success-container dark:bg-[#0A3B2C] dark:text-[#A7F3D0] text-[13px] font-semibold'
+                      : 'flex items-center justify-between gap-2 px-3 py-2 rounded-md bg-success-container text-on-success-container dark:bg-dark-success-container dark:text-dark-on-success-container text-[13px] font-semibold'
                 }
               >
                 <span className="truncate">
@@ -657,7 +657,7 @@ export default function CobroView({
             aria-live="polite"
             className="absolute inset-0 z-10 bg-light-surface-container-lowest dark:bg-dark-surface-container-low flex flex-col items-center justify-center text-center px-5 py-6 gap-3.5 animate-fade-slide-in"
           >
-            <div className="w-16 h-16 rounded-full bg-success-container text-on-success-container dark:bg-[#0A3B2C] dark:text-[#A7F3D0] flex items-center justify-center">
+            <div className="w-16 h-16 rounded-full bg-success-container text-on-success-container dark:bg-dark-success-container dark:text-dark-on-success-container flex items-center justify-center">
               <span className="material-symbols-outlined filled text-[36px]" aria-hidden="true">
                 check_circle
               </span>
@@ -665,7 +665,7 @@ export default function CobroView({
             <h2 className="font-headline text-[22px] font-extrabold text-light-on-surface dark:text-dark-on-surface">
               Ticket {lastSale.folio} cobrado
             </h2>
-            <div className="w-full p-4 rounded-lg bg-success-container text-on-success-container dark:bg-[#0A3B2C] dark:text-[#A7F3D0] flex flex-col gap-0.5">
+            <div className="w-full p-4 rounded-lg bg-success-container text-on-success-container dark:bg-dark-success-container dark:text-dark-on-success-container flex flex-col gap-0.5">
               <span className="text-[13px] font-semibold">
                 {lastSale.method === 'Efectivo'
                   ? 'Cambio a entregar'

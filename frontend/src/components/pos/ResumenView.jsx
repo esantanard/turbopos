@@ -210,8 +210,8 @@ export default function ResumenView({
                       : ticket.method === 'Efectivo'
                         ? 'bg-light-secondary-container text-light-on-surface dark:bg-dark-secondary-container dark:text-dark-on-primary-container'
                         : ticket.method === 'Tarjeta'
-                          ? 'bg-success-container text-on-success-container dark:bg-[#0A3B2C] dark:text-[#A7F3D0]'
-                          : 'bg-warning-container text-on-warning-container dark:bg-[#452806] dark:text-[#FDE68A]';
+                          ? 'bg-success-container text-on-success-container dark:bg-dark-success-container dark:text-dark-on-success-container'
+                          : 'bg-warning-container text-on-warning-container dark:bg-dark-warning-container dark:text-dark-on-warning-container';
 
                     return (
                       <tr

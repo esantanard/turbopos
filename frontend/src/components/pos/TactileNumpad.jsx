@@ -63,9 +63,9 @@ export default function TactileNumpad({ context, onApply, onClose }) {
       onClick={(event) => {
         if (event.target === event.currentTarget) onClose();
       }}
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#101820]/36 dark:bg-black/55"
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-light-scrim dark:bg-dark-scrim"
     >
-      <div className="w-full max-w-[320px] rounded-xl bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant shadow-[0_12px_32px_rgba(15,38,56,0.16)] dark:shadow-[0_16px_40px_rgba(0,0,0,0.55)] p-4 flex flex-col gap-3 animate-pop-in">
+      <div className="w-full max-w-[320px] rounded-xl bg-light-surface-container-lowest dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant shadow-[var(--shadow-overlay-light)] dark:shadow-[var(--shadow-overlay-dark)] p-4 flex flex-col gap-3 animate-pop-in">
         <div className="flex items-center justify-between gap-2">
           <h3
             id="numpad-title"

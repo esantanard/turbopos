@@ -389,58 +389,60 @@ export default function PosPage() {
 
       {/* Main View Area */}
       <main className="flex-1 min-h-0 md:overflow-hidden">
-        {activeView === 'cobro' && (
-          <CobroView
-            products={products}
-            cart={cart}
-            folio={formatFolio(nextFolioNum)}
-            paymentMethod={paymentMethod}
-            cashReceived={cashReceived}
-            lastSale={lastSale}
-            shiftClosed={shiftClosed}
-            onAddToCart={handleAddToCart}
-            onUpdateQty={handleUpdateQty}
-            onClearCart={handleClearCart}
-            onSelectPaymentMethod={handleSelectPaymentMethod}
-            onChangeCashReceived={setCashReceived}
-            onCheckout={handleCheckout}
-            onDismissSale={() => setLastSale(null)}
-            onReprintSale={(folio) => showToast(`Reimprimiendo ticket ${folio}...`)}
-            onOpenNumpad={setNumpadContext}
-          />
-        )}
+        <div key={activeView} className="w-full h-full animate-fade-slide-in">
+          {activeView === 'cobro' && (
+            <CobroView
+              products={products}
+              cart={cart}
+              folio={formatFolio(nextFolioNum)}
+              paymentMethod={paymentMethod}
+              cashReceived={cashReceived}
+              lastSale={lastSale}
+              shiftClosed={shiftClosed}
+              onAddToCart={handleAddToCart}
+              onUpdateQty={handleUpdateQty}
+              onClearCart={handleClearCart}
+              onSelectPaymentMethod={handleSelectPaymentMethod}
+              onChangeCashReceived={setCashReceived}
+              onCheckout={handleCheckout}
+              onDismissSale={() => setLastSale(null)}
+              onReprintSale={(folio) => showToast(`Reimprimiendo ticket ${folio}...`)}
+              onOpenNumpad={setNumpadContext}
+            />
+          )}
 
-        {activeView === 'resumen' && (
-          <ResumenView
-            products={products}
-            history={history}
-            shiftTotals={shiftTotals}
-            onSelectTicket={setSelectedTicketFolio}
-            onRestock={handleRestock}
-          />
-        )}
+          {activeView === 'resumen' && (
+            <ResumenView
+              products={products}
+              history={history}
+              shiftTotals={shiftTotals}
+              onSelectTicket={setSelectedTicketFolio}
+              onRestock={handleRestock}
+            />
+          )}
 
-        {activeView === 'cierre' && (
-          <CierreView
-            countMode={countMode}
-            denoms={denoms}
-            directCash={directCash}
-            shiftTotals={shiftTotals}
-            cardVerified={cardVerified}
-            transferVerified={transferVerified}
-            selectedReason={selectedReason}
-            shiftClosed={shiftClosed}
-            onChangeCountMode={setCountMode}
-            onUpdateDenom={handleUpdateDenom}
-            onToggleCardVerified={() => setCardVerified((prev) => !prev)}
-            onToggleTransferVerified={() => setTransferVerified((prev) => !prev)}
-            onSelectReason={setSelectedReason}
-            onExportCut={() => showToast('Corte de caja exportado (vista demo).')}
-            onCloseShift={handleCloseShift}
-            onReopenDemo={handleReopenDemo}
-            onOpenNumpad={setNumpadContext}
-          />
-        )}
+          {activeView === 'cierre' && (
+            <CierreView
+              countMode={countMode}
+              denoms={denoms}
+              directCash={directCash}
+              shiftTotals={shiftTotals}
+              cardVerified={cardVerified}
+              transferVerified={transferVerified}
+              selectedReason={selectedReason}
+              shiftClosed={shiftClosed}
+              onChangeCountMode={setCountMode}
+              onUpdateDenom={handleUpdateDenom}
+              onToggleCardVerified={() => setCardVerified((prev) => !prev)}
+              onToggleTransferVerified={() => setTransferVerified((prev) => !prev)}
+              onSelectReason={setSelectedReason}
+              onExportCut={() => showToast('Corte de caja exportado (vista demo).')}
+              onCloseShift={handleCloseShift}
+              onReopenDemo={handleReopenDemo}
+              onOpenNumpad={setNumpadContext}
+            />
+          )}
+        </div>
       </main>
 
       {/* Tactile Numpad Popover */}
@@ -467,7 +469,7 @@ export default function PosPage() {
         <div
           role="status"
           aria-live="polite"
-          className="fixed bottom-5 left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 rounded-full bg-light-inverse-surface text-light-inverse-on-surface dark:bg-dark-inverse-surface dark:text-dark-inverse-on-surface text-[13.5px] font-semibold inline-flex items-center gap-2 shadow-[0_12px_32px_rgba(15,38,56,0.2)] animate-fade-slide-in"
+          className="fixed bottom-5 left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 rounded-full bg-light-inverse-surface text-light-inverse-on-surface dark:bg-dark-inverse-surface dark:text-dark-inverse-on-surface text-[13.5px] font-semibold inline-flex items-center gap-2 shadow-[var(--shadow-toast-light)] dark:shadow-[var(--shadow-toast-dark)] animate-fade-slide-in"
         >
           <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
             info

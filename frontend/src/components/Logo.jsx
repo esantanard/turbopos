@@ -1,5 +1,5 @@
 /**
- * Brand logo header for HidraMax POS used across authentication views.
+ * Brand logo header for TurboPOS used across authentication views.
  */
 export default function Logo({
   title = 'TurboPOS',

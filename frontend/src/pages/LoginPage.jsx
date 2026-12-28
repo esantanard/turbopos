@@ -4,9 +4,14 @@ import Logo from '../components/Logo.jsx';
 import ThemeToggle from '../components/ThemeToggle.jsx';
 import { useAuth } from '../hooks/useAuth.js';
 import { loginRequest } from '../services/auth.service.js';
+import {
+  validateEmail,
+  validateLoginForm,
+  validatePassword,
+} from '../utils/authValidation.js';
 
 /**
- * Login view for HidraMax POS following the Turbo POS design system.
+ * Login view for TurboPOS following the Turbo POS design system.
  */
 export default function LoginPage({ onLogin, onForgotPassword, onCreateAccount }) {
   const location = useLocation();
@@ -39,34 +44,52 @@ export default function LoginPage({ onLogin, onForgotPassword, onCreateAccount }
   const [rememberTerminal, setRememberTerminal] = useState(true);
   const [status, setStatus] = useState(null);
   const [fieldErrors, setFieldErrors] = useState({});
+  const [touched, setTouched] = useState({});
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   useEffect(() => {
-    document.title = 'Iniciar sesión — HidraMax POS';
+    document.title = 'Iniciar sesión — TurboPOS';
   }, []);
 
-  const handleEmailChange = (event) => {
-    setEmail(event.target.value);
-    if (status) setStatus(null);
-    if (fieldErrors.email) {
-      setFieldErrors((prev) => {
+  const setFieldError = (field, message) => {
+    setFieldErrors((prev) => {
+      if (!message) {
+        if (!prev[field]) return prev;
         const next = { ...prev };
-        delete next.email;
+        delete next[field];
         return next;
-      });
+      }
+      if (prev[field] === message) return prev;
+      return { ...prev, [field]: message };
+    });
+  };
+
+  const handleEmailChange = (event) => {
+    const nextValue = event.target.value;
+    setEmail(nextValue);
+    if (status) setStatus(null);
+    if (touched.email || fieldErrors.email) {
+      setFieldError('email', validateEmail(nextValue));
     }
   };
 
+  const handleEmailBlur = () => {
+    setTouched((prev) => ({ ...prev, email: true }));
+    setFieldError('email', validateEmail(email));
+  };
+
   const handlePasswordChange = (event) => {
-    setPassword(event.target.value);
+    const nextValue = event.target.value;
+    setPassword(nextValue);
     if (status) setStatus(null);
-    if (fieldErrors.password) {
-      setFieldErrors((prev) => {
-        const next = { ...prev };
-        delete next.password;
-        return next;
-      });
+    if (touched.password || fieldErrors.password) {
+      setFieldError('password', validatePassword(nextValue));
     }
+  };
+
+  const handlePasswordBlur = () => {
+    setTouched((prev) => ({ ...prev, password: true }));
+    setFieldError('password', validatePassword(password));
   };
 
   const handleSubmit = async (event) => {
@@ -74,11 +97,21 @@ export default function LoginPage({ onLogin, onForgotPassword, onCreateAccount }
     if (isSubmitting) return;
 
     setShowNotice(false);
+    setStatus(null);
+    setTouched({ email: true, password: true });
+
+    const validationErrors = validateLoginForm({ email, password });
+    if (Object.keys(validationErrors).length > 0) {
+      setFieldErrors(validationErrors);
+      const firstInvalid = validationErrors.email ? 'login-email' : 'login-password';
+      document.getElementById(firstInvalid)?.focus();
+      return;
+    }
+
     const trimmedEmail = email.trim();
+    setFieldErrors({});
 
     if (onLogin) {
-      setStatus(null);
-      setFieldErrors({});
       onLogin({
         email: trimmedEmail,
         password,
@@ -87,8 +120,6 @@ export default function LoginPage({ onLogin, onForgotPassword, onCreateAccount }
       return;
     }
 
-    setStatus(null);
-    setFieldErrors({});
     setIsSubmitting(true);
     try {
       const data = await loginRequest({ email: trimmedEmail, password });
@@ -184,7 +215,7 @@ export default function LoginPage({ onLogin, onForgotPassword, onCreateAccount }
           {showNotice && noticeConfig && (
             <div
               role="status"
-              className="flex items-start gap-gutter-sm px-gutter-md py-gutter-sm rounded-md bg-success-container text-on-success-container dark:bg-on-success-container dark:text-success-container font-body text-body-md"
+              className="flex items-start gap-gutter-sm px-gutter-md py-gutter-sm rounded-md bg-success-container text-on-success-container dark:bg-dark-success-container dark:text-dark-on-success-container font-body text-body-md"
             >
               <span
                 className="material-symbols-outlined text-[20px] shrink-0 mt-0.5"
@@ -223,9 +254,10 @@ export default function LoginPage({ onLogin, onForgotPassword, onCreateAccount }
                   disabled={isSubmitting}
                   value={email}
                   onChange={handleEmailChange}
+                  onBlur={handleEmailBlur}
                   aria-invalid={Boolean(fieldErrors.email)}
                   aria-describedby={fieldErrors.email ? 'login-email-error' : undefined}
-                  placeholder="nombre@hidramax.mx"
+                  placeholder="nombre@turbopos.mx"
                   className={`w-full min-h-[44px] pl-10 pr-gutter-md py-gutter-sm rounded-md bg-light-surface-container-lowest border text-light-on-surface font-body text-body-md placeholder:text-light-outline focus:ring-2 focus:outline-none dark:bg-dark-surface-container-lowest dark:text-dark-on-surface dark:placeholder:text-dark-outline ${fieldErrors.email
                     ? 'border-light-error focus:border-light-error focus:ring-light-error/20 dark:border-dark-error dark:focus:border-dark-error dark:focus:ring-dark-error/20'
                     : 'border-light-outline-variant focus:border-light-primary focus:ring-light-primary/20 dark:border-dark-outline-variant dark:focus:border-dark-primary dark:focus:ring-dark-primary/20'
@@ -236,7 +268,7 @@ export default function LoginPage({ onLogin, onForgotPassword, onCreateAccount }
                 <p
                   id="login-email-error"
                   role="alert"
-                  className="flex items-start gap-gutter-xs font-label text-label-sm text-light-error dark:text-dark-error"
+                  className="flex items-start gap-gutter-xs font-label text-label-sm text-light-error dark:text-dark-error animate-fade-slide-in"
                 >
                   <span
                     className="material-symbols-outlined text-[16px] shrink-0"
@@ -275,6 +307,7 @@ export default function LoginPage({ onLogin, onForgotPassword, onCreateAccount }
                   disabled={isSubmitting}
                   value={password}
                   onChange={handlePasswordChange}
+                  onBlur={handlePasswordBlur}
                   aria-invalid={Boolean(fieldErrors.password)}
                   aria-describedby={fieldErrors.password ? 'login-password-error' : undefined}
                   placeholder="Ingresa tu contraseña"
@@ -288,7 +321,7 @@ export default function LoginPage({ onLogin, onForgotPassword, onCreateAccount }
                   onClick={() => setShowPassword((prev) => !prev)}
                   aria-label={showPassword ? 'Ocultar contraseña' : 'Mostrar contraseña'}
                   aria-pressed={showPassword}
-                  className="absolute right-1.5 inline-flex items-center justify-center w-9 h-9 rounded-md text-light-on-surface-variant hover:bg-light-surface-container-low focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary dark:text-dark-on-surface-variant dark:hover:bg-dark-surface-container-high dark:focus-visible:ring-dark-primary cursor-pointer"
+                  className="absolute right-0 inline-flex items-center justify-center w-[44px] h-[44px] rounded-md text-light-on-surface-variant hover:bg-light-surface-container-low focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary dark:text-dark-on-surface-variant dark:hover:bg-dark-surface-container-high dark:focus-visible:ring-dark-primary cursor-pointer"
                 >
                   <span className="material-symbols-outlined text-[20px]" aria-hidden="true">
                     {showPassword ? 'visibility_off' : 'visibility'}
@@ -299,7 +332,7 @@ export default function LoginPage({ onLogin, onForgotPassword, onCreateAccount }
                 <p
                   id="login-password-error"
                   role="alert"
-                  className="flex items-start gap-gutter-xs font-label text-label-sm text-light-error dark:text-dark-error"
+                  className="flex items-start gap-gutter-xs font-label text-label-sm text-light-error dark:text-dark-error animate-fade-slide-in"
                 >
                   <span
                     className="material-symbols-outlined text-[16px] shrink-0"
@@ -342,7 +375,7 @@ export default function LoginPage({ onLogin, onForgotPassword, onCreateAccount }
                 className={
                   status.type === 'error'
                     ? 'px-gutter-md py-gutter-sm rounded-md bg-light-error-container text-light-on-error-container dark:bg-dark-error-container dark:text-dark-on-error-container font-body text-body-md'
-                    : 'px-gutter-md py-gutter-sm rounded-md bg-success-container text-on-success-container dark:bg-on-success-container dark:text-success-container font-body text-body-md'
+                    : 'px-gutter-md py-gutter-sm rounded-md bg-success-container text-on-success-container dark:bg-dark-success-container dark:text-dark-on-success-container font-body text-body-md'
                 }
               >
                 <p className='inline-flex mr-3'>{status.message}</p>

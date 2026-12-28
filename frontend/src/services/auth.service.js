@@ -1,3 +1,5 @@
+import { normalizeTaxId } from '../utils/taxId.js';
+
 const API_BASE_URL = (import.meta.env.VITE_API_URL ?? '').replace(/\/$/, '');
 const verificationCache = new Map();
 const recoverTokenInFlight = new Map();
@@ -144,14 +146,14 @@ export function loginRequest({ email, password }) {
  */
 export function registerRequest({ name, email, password, confirmPassword, companyName, taxId }) {
   const trimmedCompanyName = typeof companyName === 'string' ? companyName.trim() : '';
-  const trimmedTaxId = typeof taxId === 'string' ? taxId.trim() : '';
+  const cleanedTaxId = typeof taxId === 'string' ? normalizeTaxId(taxId) : '';
   const payload = {
     name,
     email,
     password,
     confirmPassword,
     ...(trimmedCompanyName ? { companyName: trimmedCompanyName } : {}),
-    ...(trimmedTaxId ? { taxId: trimmedTaxId } : {}),
+    ...(cleanedTaxId ? { taxId: cleanedTaxId } : {}),
   };
 
   return postJson(

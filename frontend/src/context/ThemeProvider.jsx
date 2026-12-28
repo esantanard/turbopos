@@ -1,16 +1,33 @@
 import { useCallback, useEffect, useState } from 'react';
-import { THEME_STORAGE_KEY, ThemeContext } from './themeContext.js';
+import {
+  LEGACY_THEME_STORAGE_KEY,
+  THEME_STORAGE_KEY,
+  ThemeContext,
+} from './themeContext.js';
 
-function getInitialTheme() {
-  if (typeof window === 'undefined') return 'light';
-
+function readStoredTheme() {
   try {
     const stored = window.localStorage.getItem(THEME_STORAGE_KEY);
     if (stored === 'light' || stored === 'dark') {
       return stored;
     }
+    const legacy = window.localStorage.getItem(LEGACY_THEME_STORAGE_KEY);
+    if (legacy === 'light' || legacy === 'dark') {
+      window.localStorage.setItem(THEME_STORAGE_KEY, legacy);
+      return legacy;
+    }
   } catch {
     // Ignore storage access errors
+  }
+  return null;
+}
+
+function getInitialTheme() {
+  if (typeof window === 'undefined') return 'light';
+
+  const stored = readStoredTheme();
+  if (stored) {
+    return stored;
   }
 
   return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';

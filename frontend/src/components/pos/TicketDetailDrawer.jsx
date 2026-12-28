@@ -47,9 +47,9 @@ export default function TicketDetailDrawer({ ticket, onReprint, onVoid, onClose 
       onClick={(event) => {
         if (event.target === event.currentTarget) onClose();
       }}
-      className="fixed inset-0 z-50 flex justify-end bg-[#101820]/36 dark:bg-black/55"
+      className="fixed inset-0 z-50 flex justify-end bg-light-scrim dark:bg-dark-scrim"
     >
-      <div className="w-full max-w-[390px] h-full bg-light-surface-container-lowest dark:bg-dark-surface-container-low border-l border-light-outline-variant dark:border-dark-outline-variant shadow-[0_12px_32px_rgba(15,38,56,0.16)] dark:shadow-[0_16px_40px_rgba(0,0,0,0.55)] flex flex-col animate-slide-left">
+      <div className="w-full max-w-[390px] h-full bg-light-surface-container-lowest dark:bg-dark-surface-container-low border-l border-light-outline-variant dark:border-dark-outline-variant shadow-[var(--shadow-overlay-light)] dark:shadow-[var(--shadow-overlay-dark)] flex flex-col animate-slide-left">
         <div className="p-4 border-b border-light-outline-variant dark:border-dark-outline-variant flex items-center justify-between gap-2.5 shrink-0">
           <div className="min-w-0">
             <h3

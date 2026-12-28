@@ -185,7 +185,7 @@ export default function CierreView({
                     isCurrency: true,
                   })
                 }
-                className="w-full min-h-[68px] px-4 py-3 rounded-lg border-2 border-light-primary dark:border-dark-primary bg-light-primary/[0.055] dark:bg-dark-primary/[0.08] flex items-center justify-between gap-2 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                className="w-full min-h-[68px] px-4 py-3 rounded-lg border-2 border-light-primary dark:border-dark-primary bg-light-primary-tint dark:bg-dark-primary-tint flex items-center justify-between gap-2 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 <span className="font-semibold text-light-on-surface-variant dark:text-dark-on-surface-variant">
                   Efectivo contado
@@ -218,7 +218,7 @@ export default function CierreView({
 
         <div className="flex-1 min-h-0 px-4 py-3.5 flex flex-col gap-3 scroll-area">
           {shiftClosed && (
-            <div className="p-4 rounded-lg bg-success-container text-on-success-container dark:bg-[#0A3B2C] dark:text-[#A7F3D0] flex items-center justify-between gap-3">
+            <div className="p-4 rounded-lg bg-success-container text-on-success-container dark:bg-dark-success-container dark:text-dark-on-success-container flex items-center justify-between gap-3">
               <div className="flex items-center gap-2.5">
                 <span className="material-symbols-outlined filled text-[24px]" aria-hidden="true">
                   verified
@@ -277,7 +277,7 @@ export default function CierreView({
                 onClick={onToggleCardVerified}
                 className={
                   cardVerified
-                    ? 'min-h-[44px] px-3 rounded-full border border-success bg-success-container text-on-success-container dark:bg-[#0A3B2C] dark:text-[#A7F3D0] text-[12px] font-semibold inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer disabled:opacity-50'
+                    ? 'min-h-[44px] px-3 rounded-full border border-success bg-success-container text-on-success-container dark:bg-dark-success-container dark:text-dark-on-success-container text-[12px] font-semibold inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer disabled:opacity-50'
                     : 'min-h-[44px] px-3 rounded-full border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest text-light-on-surface-variant dark:text-dark-on-surface-variant text-[12px] font-semibold inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer disabled:opacity-50'
                 }
               >
@@ -304,7 +304,7 @@ export default function CierreView({
                 onClick={onToggleTransferVerified}
                 className={
                   transferVerified
-                    ? 'min-h-[44px] px-3 rounded-full border border-success bg-success-container text-on-success-container dark:bg-[#0A3B2C] dark:text-[#A7F3D0] text-[12px] font-semibold inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer disabled:opacity-50'
+                    ? 'min-h-[44px] px-3 rounded-full border border-success bg-success-container text-on-success-container dark:bg-dark-success-container dark:text-dark-on-success-container text-[12px] font-semibold inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer disabled:opacity-50'
                     : 'min-h-[44px] px-3 rounded-full border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest text-light-on-surface-variant dark:text-dark-on-surface-variant text-[12px] font-semibold inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer disabled:opacity-50'
                 }
               >
@@ -320,9 +320,9 @@ export default function CierreView({
           <div
             className={`px-3.5 py-3 rounded-lg flex flex-col gap-2 ${
               !hasDiff
-                ? 'bg-success-container text-on-success-container dark:bg-[#0A3B2C] dark:text-[#A7F3D0]'
+                ? 'bg-success-container text-on-success-container dark:bg-dark-success-container dark:text-dark-on-success-container'
                 : diff > 0
-                  ? 'bg-warning-container text-on-warning-container dark:bg-[#452806] dark:text-[#FDE68A]'
+                  ? 'bg-warning-container text-on-warning-container dark:bg-dark-warning-container dark:text-dark-on-warning-container'
                   : 'bg-light-error-container text-light-on-error-container dark:bg-dark-error-container dark:text-dark-on-error-container'
             }`}
           >

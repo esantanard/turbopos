@@ -3,51 +3,79 @@ import { Link } from 'react-router';
 import Logo from '../components/Logo.jsx';
 import ThemeToggle from '../components/ThemeToggle.jsx';
 import { requestPasswordResetRequest } from '../services/auth.service.js';
+import {
+  validateEmail,
+  validateForgotPasswordForm,
+} from '../utils/authValidation.js';
 
 /**
- * Password recovery view for HidraMax POS following the Turbo POS design system.
+ * Password recovery view for TurboPOS following the Turbo POS design system.
  */
 export default function ForgotPasswordPage({ onSubmit, onBackToLogin }) {
   const [email, setEmail] = useState('');
   const [status, setStatus] = useState(null);
   const [fieldErrors, setFieldErrors] = useState({});
+  const [touched, setTouched] = useState({});
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   useEffect(() => {
-    document.title = 'Recuperar contraseña — HidraMax POS';
+    document.title = 'Recuperar contraseña — TurboPOS';
   }, []);
 
-  const handleEmailChange = (event) => {
-    setEmail(event.target.value);
-    if (status) setStatus(null);
-    if (fieldErrors.email) {
-      setFieldErrors((prev) => {
+  const setFieldError = (field, message) => {
+    setFieldErrors((prev) => {
+      if (!message) {
+        if (!prev[field]) return prev;
         const next = { ...prev };
-        delete next.email;
+        delete next[field];
         return next;
-      });
+      }
+      if (prev[field] === message) return prev;
+      return { ...prev, [field]: message };
+    });
+  };
+
+  const handleEmailChange = (event) => {
+    const nextValue = event.target.value;
+    setEmail(nextValue);
+    if (status) setStatus(null);
+    if (touched.email || fieldErrors.email) {
+      setFieldError('email', validateEmail(nextValue));
     }
+  };
+
+  const handleEmailBlur = () => {
+    setTouched((prev) => ({ ...prev, email: true }));
+    setFieldError('email', validateEmail(email));
   };
 
   const handleSubmit = async (event) => {
     event.preventDefault();
     if (isSubmitting) return;
 
+    setStatus(null);
+    setTouched({ email: true });
+
+    const validationErrors = validateForgotPasswordForm({ email });
+    if (Object.keys(validationErrors).length > 0) {
+      setFieldErrors(validationErrors);
+      document.getElementById('forgot-email')?.focus();
+      return;
+    }
+
     const trimmedEmail = email.trim();
+    setFieldErrors({});
 
     if (onSubmit) {
-      setStatus(null);
-      setFieldErrors({});
       onSubmit({ email: trimmedEmail });
       return;
     }
 
-    setStatus(null);
-    setFieldErrors({});
     setIsSubmitting(true);
     try {
       const data = await requestPasswordResetRequest({ email: trimmedEmail });
       setEmail('');
+      setTouched({});
       setFieldErrors({});
       setStatus({
         type: 'success',
@@ -144,9 +172,10 @@ export default function ForgotPasswordPage({ onSubmit, onBackToLogin }) {
                   disabled={isSubmitting}
                   value={email}
                   onChange={handleEmailChange}
+                  onBlur={handleEmailBlur}
                   aria-invalid={Boolean(fieldErrors.email)}
                   aria-describedby={fieldErrors.email ? 'forgot-email-error' : undefined}
-                  placeholder="nombre@hidramax.mx"
+                  placeholder="nombre@turbopos.mx"
                   className={`w-full min-h-[44px] pl-10 pr-gutter-md py-gutter-sm rounded-md bg-light-surface-container-lowest border text-light-on-surface font-body text-body-md placeholder:text-light-outline focus:ring-2 focus:outline-none dark:bg-dark-surface-container-lowest dark:text-dark-on-surface dark:placeholder:text-dark-outline ${fieldErrors.email
                     ? 'border-light-error focus:border-light-error focus:ring-light-error/20 dark:border-dark-error dark:focus:border-dark-error dark:focus:ring-dark-error/20'
                     : 'border-light-outline-variant focus:border-light-primary focus:ring-light-primary/20 dark:border-dark-outline-variant dark:focus:border-dark-primary dark:focus:ring-dark-primary/20'
@@ -157,7 +186,7 @@ export default function ForgotPasswordPage({ onSubmit, onBackToLogin }) {
                 <p
                   id="forgot-email-error"
                   role="alert"
-                  className="flex items-start gap-gutter-xs font-label text-label-sm text-light-error dark:text-dark-error"
+                  className="flex items-start gap-gutter-xs font-label text-label-sm text-light-error dark:text-dark-error animate-fade-slide-in"
                 >
                   <span
                     className="material-symbols-outlined text-[16px] shrink-0"
@@ -177,7 +206,7 @@ export default function ForgotPasswordPage({ onSubmit, onBackToLogin }) {
                 className={
                   status.type === 'error'
                     ? 'px-gutter-md py-gutter-sm rounded-md bg-light-error-container text-light-on-error-container dark:bg-dark-error-container dark:text-dark-on-error-container font-body text-body-md'
-                    : 'px-gutter-md py-gutter-sm rounded-md bg-success-container text-on-success-container dark:bg-on-success-container dark:text-success-container font-body text-body-md'
+                    : 'px-gutter-md py-gutter-sm rounded-md bg-success-container text-on-success-container dark:bg-dark-success-container dark:text-dark-on-success-container font-body text-body-md'
                 }
               >
                 {status.message}

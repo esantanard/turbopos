@@ -1,11 +1,29 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router';
 import Logo from '../components/Logo.jsx';
+import PasswordChecklist from '../components/PasswordChecklist.jsx';
 import ThemeToggle from '../components/ThemeToggle.jsx';
 import { registerRequest } from '../services/auth.service.js';
-import { formatTaxId, MAX_TAX_ID_LENGTH } from '../utils/taxId.js';
+import {
+  validateCompanyName,
+  validateConfirmPassword,
+  validateEmail,
+  validateName,
+  validatePassword,
+  validateRegisterForm,
+  validateTaxId,
+} from '../utils/authValidation.js';
+import { formatTaxId, MAX_TAX_ID_LENGTH, normalizeTaxId } from '../utils/taxId.js';
 
 const VALIDATED_FIELDS = ['name', 'email', 'password', 'confirmPassword', 'companyName', 'taxId'];
+const FIELD_ELEMENT_IDS = {
+  name: 'signup-name',
+  email: 'signup-email',
+  password: 'signup-password',
+  confirmPassword: 'signup-password-confirm',
+  companyName: 'signup-company-name',
+  taxId: 'signup-tax-id',
+};
 
 function getInputBorderClasses(hasError) {
   return hasError
@@ -25,7 +43,7 @@ function FieldError({ id, message }) {
     <p
       id={id}
       role="alert"
-      className="flex items-start gap-gutter-xs font-label text-label-sm text-light-error dark:text-dark-error"
+      className="flex items-start gap-gutter-xs font-label text-label-sm text-light-error dark:text-dark-error animate-fade-slide-in"
     >
       <span className="material-symbols-outlined text-[16px] shrink-0" aria-hidden="true">
         error
@@ -36,7 +54,7 @@ function FieldError({ id, message }) {
 }
 
 /**
- * Registration view for HidraMax POS following the Turbo POS design system.
+ * Registration view for TurboPOS following the Turbo POS design system.
  */
 export default function RegisterPage({ onRegister, onSignIn }) {
   const [name, setName] = useState('');
@@ -49,41 +67,101 @@ export default function RegisterPage({ onRegister, onSignIn }) {
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [status, setStatus] = useState(null);
   const [fieldErrors, setFieldErrors] = useState({});
+  const [touched, setTouched] = useState({});
+  const [passwordFocused, setPasswordFocused] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   useEffect(() => {
-    document.title = 'Crear cuenta — HidraMax POS';
+    document.title = 'Crear cuenta — TurboPOS';
   }, []);
 
-  const clearFeedback = (...keys) => {
-    if (status) setStatus(null);
-    if (keys.some((key) => fieldErrors[key])) {
-      setFieldErrors((prev) => {
+  const setFieldError = (field, message) => {
+    setFieldErrors((prev) => {
+      if (!message) {
+        if (!prev[field]) return prev;
         const next = { ...prev };
-        for (const key of keys) {
-          delete next[key];
-        }
+        delete next[field];
         return next;
-      });
+      }
+      if (prev[field] === message) return prev;
+      return { ...prev, [field]: message };
+    });
+  };
+
+  const validateSingleField = (field, values = {}) => {
+    const nextName = values.name ?? name;
+    const nextEmail = values.email ?? email;
+    const nextPassword = values.password ?? password;
+    const nextConfirm = values.confirmPassword ?? confirmPassword;
+    const nextCompany = values.companyName ?? companyName;
+    const nextTaxId = values.taxId ?? taxId;
+
+    switch (field) {
+      case 'name':
+        return validateName(nextName);
+      case 'email':
+        return validateEmail(nextEmail);
+      case 'password':
+        return validatePassword(nextPassword);
+      case 'confirmPassword':
+        return validateConfirmPassword(nextConfirm, nextPassword);
+      case 'companyName':
+        return validateCompanyName(nextCompany);
+      case 'taxId':
+        return validateTaxId(nextTaxId);
+      default:
+        return '';
     }
+  };
+
+  const handleFieldBlur = (field) => {
+    setTouched((prev) => ({ ...prev, [field]: true }));
+    setFieldError(field, validateSingleField(field));
   };
 
   const handleSubmit = async (event) => {
     event.preventDefault();
     if (isSubmitting) return;
 
+    setStatus(null);
+    setTouched({
+      name: true,
+      email: true,
+      password: true,
+      confirmPassword: true,
+      companyName: true,
+      taxId: true,
+    });
+
+    const validationErrors = validateRegisterForm({
+      name,
+      email,
+      password,
+      confirmPassword,
+      companyName,
+      taxId,
+    });
+    if (Object.keys(validationErrors).length > 0) {
+      setFieldErrors(validationErrors);
+      const firstField = VALIDATED_FIELDS.find((key) => validationErrors[key]);
+      if (firstField) {
+        document.getElementById(FIELD_ELEMENT_IDS[firstField])?.focus();
+      }
+      return;
+    }
+
     const trimmedName = name.trim();
     const trimmedEmail = email.trim();
     const trimmedCompanyName = companyName.trim();
-    const trimmedTaxId = taxId.trim();
+    const cleanedTaxId = normalizeTaxId(taxId);
     const optionalFields = {
       ...(trimmedCompanyName ? { companyName: trimmedCompanyName } : {}),
-      ...(trimmedTaxId ? { taxId: trimmedTaxId } : {}),
+      ...(cleanedTaxId ? { taxId: cleanedTaxId } : {}),
     };
 
+    setFieldErrors({});
+
     if (onRegister) {
-      setStatus(null);
-      setFieldErrors({});
       onRegister({
         name: trimmedName,
         email: trimmedEmail,
@@ -95,8 +173,6 @@ export default function RegisterPage({ onRegister, onSignIn }) {
       return;
     }
 
-    setStatus(null);
-    setFieldErrors({});
     setIsSubmitting(true);
     try {
       const data = await registerRequest({
@@ -112,6 +188,8 @@ export default function RegisterPage({ onRegister, onSignIn }) {
       setConfirmPassword('');
       setCompanyName('');
       setTaxId('');
+      setTouched({});
+      setPasswordFocused(false);
       setFieldErrors({});
       setStatus({
         type: 'success',
@@ -212,9 +290,14 @@ export default function RegisterPage({ onRegister, onSignIn }) {
                   disabled={isSubmitting}
                   value={name}
                   onChange={(event) => {
-                    setName(event.target.value);
-                    clearFeedback('name');
+                    const nextValue = event.target.value;
+                    setName(nextValue);
+                    if (status) setStatus(null);
+                    if (touched.name || fieldErrors.name) {
+                      setFieldError('name', validateName(nextValue));
+                    }
                   }}
+                  onBlur={() => handleFieldBlur('name')}
                   aria-invalid={Boolean(fieldErrors.name)}
                   aria-describedby={fieldErrors.name ? 'signup-name-error' : undefined}
                   placeholder="Ej. Sofía Hernández"
@@ -247,12 +330,17 @@ export default function RegisterPage({ onRegister, onSignIn }) {
                   disabled={isSubmitting}
                   value={email}
                   onChange={(event) => {
-                    setEmail(event.target.value);
-                    clearFeedback('email');
+                    const nextValue = event.target.value;
+                    setEmail(nextValue);
+                    if (status) setStatus(null);
+                    if (touched.email || fieldErrors.email) {
+                      setFieldError('email', validateEmail(nextValue));
+                    }
                   }}
+                  onBlur={() => handleFieldBlur('email')}
                   aria-invalid={Boolean(fieldErrors.email)}
                   aria-describedby={fieldErrors.email ? 'signup-email-error' : undefined}
-                  placeholder="sofia.h@hidramax.mx"
+                  placeholder="sofia.h@turbopos.mx"
                   className={`w-full min-h-[44px] pl-10 pr-gutter-md py-gutter-sm rounded-md bg-light-surface-container-lowest border text-light-on-surface font-body text-body-md placeholder:text-light-outline focus:ring-2 focus:outline-none dark:bg-dark-surface-container-lowest dark:text-dark-on-surface dark:placeholder:text-dark-outline ${getInputBorderClasses(Boolean(fieldErrors.email))}`}
                 />
               </div>
@@ -282,8 +370,23 @@ export default function RegisterPage({ onRegister, onSignIn }) {
                   disabled={isSubmitting}
                   value={password}
                   onChange={(event) => {
-                    setPassword(event.target.value);
-                    clearFeedback('password', 'confirmPassword');
+                    const nextValue = event.target.value;
+                    setPassword(nextValue);
+                    if (status) setStatus(null);
+                    if (touched.password || fieldErrors.password) {
+                      setFieldError('password', validatePassword(nextValue));
+                    }
+                    if (touched.confirmPassword || fieldErrors.confirmPassword || confirmPassword) {
+                      setFieldError(
+                        'confirmPassword',
+                        validateConfirmPassword(confirmPassword, nextValue),
+                      );
+                    }
+                  }}
+                  onFocus={() => setPasswordFocused(true)}
+                  onBlur={() => {
+                    setPasswordFocused(false);
+                    handleFieldBlur('password');
                   }}
                   aria-invalid={Boolean(fieldErrors.password)}
                   aria-describedby={fieldErrors.password ? 'signup-password-error' : undefined}
@@ -295,7 +398,7 @@ export default function RegisterPage({ onRegister, onSignIn }) {
                   onClick={() => setShowPassword((prev) => !prev)}
                   aria-label={showPassword ? 'Ocultar contraseña' : 'Mostrar contraseña'}
                   aria-pressed={showPassword}
-                  className="absolute right-1.5 inline-flex items-center justify-center w-9 h-9 rounded-md text-light-on-surface-variant hover:bg-light-surface-container-low focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary dark:text-dark-on-surface-variant dark:hover:bg-dark-surface-container-high dark:focus-visible:ring-dark-primary cursor-pointer"
+                  className="absolute right-0 inline-flex items-center justify-center w-[44px] h-[44px] rounded-md text-light-on-surface-variant hover:bg-light-surface-container-low focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary dark:text-dark-on-surface-variant dark:hover:bg-dark-surface-container-high dark:focus-visible:ring-dark-primary cursor-pointer"
                 >
                   <span className="material-symbols-outlined text-[20px]" aria-hidden="true">
                     {showPassword ? 'visibility_off' : 'visibility'}
@@ -303,6 +406,10 @@ export default function RegisterPage({ onRegister, onSignIn }) {
                 </button>
               </div>
               <FieldError id="signup-password-error" message={fieldErrors.password} />
+              <PasswordChecklist
+                password={password}
+                visible={passwordFocused || Boolean(password) || Boolean(touched.password)}
+              />
             </div>
 
             {/* Confirm Password */}
@@ -328,9 +435,17 @@ export default function RegisterPage({ onRegister, onSignIn }) {
                   disabled={isSubmitting}
                   value={confirmPassword}
                   onChange={(event) => {
-                    setConfirmPassword(event.target.value);
-                    clearFeedback('confirmPassword');
+                    const nextValue = event.target.value;
+                    setConfirmPassword(nextValue);
+                    if (status) setStatus(null);
+                    if (touched.confirmPassword || fieldErrors.confirmPassword) {
+                      setFieldError(
+                        'confirmPassword',
+                        validateConfirmPassword(nextValue, password),
+                      );
+                    }
                   }}
+                  onBlur={() => handleFieldBlur('confirmPassword')}
                   aria-invalid={Boolean(fieldErrors.confirmPassword)}
                   aria-describedby={
                     fieldErrors.confirmPassword ? 'signup-password-confirm-error' : undefined
@@ -343,7 +458,7 @@ export default function RegisterPage({ onRegister, onSignIn }) {
                   onClick={() => setShowConfirmPassword((prev) => !prev)}
                   aria-label={showConfirmPassword ? 'Ocultar contraseña' : 'Mostrar contraseña'}
                   aria-pressed={showConfirmPassword}
-                  className="absolute right-1.5 inline-flex items-center justify-center w-9 h-9 rounded-md text-light-on-surface-variant hover:bg-light-surface-container-low focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary dark:text-dark-on-surface-variant dark:hover:bg-dark-surface-container-high dark:focus-visible:ring-dark-primary cursor-pointer"
+                  className="absolute right-0 inline-flex items-center justify-center w-[44px] h-[44px] rounded-md text-light-on-surface-variant hover:bg-light-surface-container-low focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary dark:text-dark-on-surface-variant dark:hover:bg-dark-surface-container-high dark:focus-visible:ring-dark-primary cursor-pointer"
                 >
                   <span className="material-symbols-outlined text-[20px]" aria-hidden="true">
                     {showConfirmPassword ? 'visibility_off' : 'visibility'}
@@ -386,9 +501,14 @@ export default function RegisterPage({ onRegister, onSignIn }) {
                     disabled={isSubmitting}
                     value={companyName}
                     onChange={(event) => {
-                      setCompanyName(event.target.value);
-                      clearFeedback('companyName');
+                      const nextValue = event.target.value;
+                      setCompanyName(nextValue);
+                      if (status) setStatus(null);
+                      if (touched.companyName || fieldErrors.companyName) {
+                        setFieldError('companyName', validateCompanyName(nextValue));
+                      }
                     }}
+                    onBlur={() => handleFieldBlur('companyName')}
                     aria-invalid={Boolean(fieldErrors.companyName)}
                     aria-describedby={
                       fieldErrors.companyName ? 'signup-company-name-error' : undefined
@@ -431,9 +551,14 @@ export default function RegisterPage({ onRegister, onSignIn }) {
                     disabled={isSubmitting}
                     value={taxId}
                     onChange={(event) => {
-                      setTaxId(formatTaxId(event.target.value));
-                      clearFeedback('taxId');
+                      const formatted = formatTaxId(event.target.value);
+                      setTaxId(formatted);
+                      if (status) setStatus(null);
+                      if (touched.taxId || fieldErrors.taxId) {
+                        setFieldError('taxId', validateTaxId(formatted));
+                      }
                     }}
+                    onBlur={() => handleFieldBlur('taxId')}
                     aria-invalid={Boolean(fieldErrors.taxId)}
                     aria-describedby={fieldErrors.taxId ? 'signup-tax-id-error' : undefined}
                     placeholder="Ej. 131-12345-1 o 001-1234567-8"
@@ -451,7 +576,7 @@ export default function RegisterPage({ onRegister, onSignIn }) {
                 className={
                   status.type === 'error'
                     ? 'px-gutter-md py-gutter-sm rounded-md bg-light-error-container text-light-on-error-container dark:bg-dark-error-container dark:text-dark-on-error-container font-body text-body-md'
-                    : 'px-gutter-md py-gutter-sm rounded-md bg-success-container text-on-success-container dark:bg-on-success-container dark:text-success-container font-body text-body-md'
+                    : 'px-gutter-md py-gutter-sm rounded-md bg-success-container text-on-success-container dark:bg-dark-success-container dark:text-dark-on-success-container font-body text-body-md'
                 }
               >
                 <p>{status.message}</p>

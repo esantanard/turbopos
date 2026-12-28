@@ -6,6 +6,10 @@ import {
   resendVerificationRequest,
   verifyAccountRequest,
 } from '../services/auth.service.js';
+import {
+  validateEmail,
+  validateVerifyEmailForm,
+} from '../utils/authValidation.js';
 
 /**
  * Email verification handler view that verifies the token and redirects to login,
@@ -20,6 +24,7 @@ export default function VerifyAccountPage() {
     typeof location.state?.email === 'string' ? location.state.email : '',
   );
   const [fieldErrors, setFieldErrors] = useState({});
+  const [touched, setTouched] = useState({});
   const [verificationError, setVerificationError] = useState({ token: '', message: null });
   const [resendState, setResendState] = useState({ token: '', status: null });
   const [isResending, setIsResending] = useState(false);
@@ -30,13 +35,13 @@ export default function VerifyAccountPage() {
 
   useEffect(() => {
     if (resendStatus?.type === 'success') {
-      document.title = 'Correo reenviado — HidraMax POS';
+      document.title = 'Correo reenviado — TurboPOS';
     } else if (!token) {
-      document.title = 'Reenviar verificación — HidraMax POS';
+      document.title = 'Reenviar verificación — TurboPOS';
     } else if (errorMessage) {
-      document.title = 'Error de verificación — HidraMax POS';
+      document.title = 'Error de verificación — TurboPOS';
     } else {
-      document.title = 'Verificando cuenta — HidraMax POS';
+      document.title = 'Verificando cuenta — TurboPOS';
     }
   }, [token, errorMessage, resendStatus]);
 
@@ -100,37 +105,56 @@ export default function VerifyAccountPage() {
     }
   };
 
+  const setFieldError = (field, message) => {
+    setFieldErrors((prev) => {
+      if (!message) {
+        if (!prev[field]) return prev;
+        const next = { ...prev };
+        delete next[field];
+        return next;
+      }
+      if (prev[field] === message) return prev;
+      return { ...prev, [field]: message };
+    });
+  };
+
   const handleEmailChange = (event) => {
-    setEmail(event.target.value);
+    const nextValue = event.target.value;
+    setEmail(nextValue);
     if (resendState.token === '' && resendState.status) {
       setResendState({ token: '', status: null });
     }
-    if (fieldErrors.email) {
-      setFieldErrors((prev) => {
-        const next = { ...prev };
-        delete next.email;
-        return next;
-      });
+    if (touched.email || fieldErrors.email) {
+      setFieldError('email', validateEmail(nextValue));
     }
+  };
+
+  const handleEmailBlur = () => {
+    setTouched((prev) => ({ ...prev, email: true }));
+    setFieldError('email', validateEmail(email));
   };
 
   const handleEmailResendSubmit = async (event) => {
     event.preventDefault();
     if (isResending) return;
 
-    const trimmedEmail = email.trim();
-    if (!trimmedEmail) {
-      setFieldErrors({ email: 'El correo es requerido' });
-      setResendState({ token: '', status: null });
+    setTouched({ email: true });
+    setResendState({ token: '', status: null });
+
+    const validationErrors = validateVerifyEmailForm({ email });
+    if (Object.keys(validationErrors).length > 0) {
+      setFieldErrors(validationErrors);
+      document.getElementById('verify-email')?.focus();
       return;
     }
 
+    const trimmedEmail = email.trim();
     setFieldErrors({});
-    setResendState({ token: '', status: null });
     setIsResending(true);
     try {
       const data = await resendVerificationRequest({ email: trimmedEmail });
       setEmail('');
+      setTouched({});
       setFieldErrors({});
       setResendState({
         token: '',
@@ -203,7 +227,7 @@ export default function VerifyAccountPage() {
         >
           {resendStatus?.type === 'success' ? (
             <>
-              <div className="w-16 h-16 rounded-full flex items-center justify-center bg-success-container text-on-success-container dark:bg-on-success-container dark:text-success-container">
+              <div className="w-16 h-16 rounded-full flex items-center justify-center bg-success-container text-on-success-container dark:bg-dark-success-container dark:text-dark-on-success-container">
                 <span className="material-symbols-outlined text-[32px]" aria-hidden="true">
                   mark_email_unread
                 </span>
@@ -271,9 +295,10 @@ export default function VerifyAccountPage() {
                       disabled={isResending}
                       value={email}
                       onChange={handleEmailChange}
+                      onBlur={handleEmailBlur}
                       aria-invalid={Boolean(fieldErrors.email)}
                       aria-describedby={fieldErrors.email ? 'verify-email-error' : undefined}
-                      placeholder="nombre@hidramax.mx"
+                      placeholder="nombre@turbopos.mx"
                       className={`w-full min-h-[44px] pl-10 pr-gutter-md py-gutter-sm rounded-md bg-light-surface-container-lowest border text-light-on-surface font-body text-body-md placeholder:text-light-outline focus:ring-2 focus:outline-none dark:bg-dark-surface-container-lowest dark:text-dark-on-surface dark:placeholder:text-dark-outline ${
                         fieldErrors.email
                           ? 'border-light-error focus:border-light-error focus:ring-light-error/20 dark:border-dark-error dark:focus:border-dark-error dark:focus:ring-dark-error/20'
@@ -285,7 +310,7 @@ export default function VerifyAccountPage() {
                     <p
                       id="verify-email-error"
                       role="alert"
-                      className="flex items-start gap-gutter-xs font-label text-label-sm text-light-error dark:text-dark-error"
+                      className="flex items-start gap-gutter-xs font-label text-label-sm text-light-error dark:text-dark-error animate-fade-slide-in"
                     >
                       <span
                         className="material-symbols-outlined text-[16px] shrink-0"

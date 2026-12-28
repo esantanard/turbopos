@@ -1,19 +1,29 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import Logo from '../components/Logo.jsx';
+import PasswordChecklist from '../components/PasswordChecklist.jsx';
 import ThemeToggle from '../components/ThemeToggle.jsx';
 import { resetPasswordRequest, verifyRecoverTokenRequest } from '../services/auth.service.js';
+import {
+  validateConfirmPassword,
+  validatePassword,
+  validateResetPasswordForm,
+} from '../utils/authValidation.js';
 
 function PasswordField({
   id,
   label,
   value,
   onChange,
+  onFocus,
+  onBlur,
   visible,
   onToggleVisibility,
   placeholder,
+  error,
   disabled = false,
 }) {
+  const errorId = `${id}-error`;
   return (
     <div className="flex flex-col gap-gutter-xs w-full">
       <label
@@ -24,7 +34,11 @@ function PasswordField({
       </label>
       <div className="relative flex items-center">
         <span
-          className="material-symbols-outlined text-[20px] text-light-outline dark:text-dark-outline absolute left-3 pointer-events-none"
+          className={`material-symbols-outlined text-[20px] absolute left-3 pointer-events-none ${
+            error
+              ? 'text-light-error dark:text-dark-error'
+              : 'text-light-outline dark:text-dark-outline'
+          }`}
           aria-hidden="true"
         >
           lock
@@ -37,27 +51,47 @@ function PasswordField({
           disabled={disabled}
           value={value}
           onChange={onChange}
+          onFocus={onFocus}
+          onBlur={onBlur}
+          aria-invalid={Boolean(error)}
+          aria-describedby={error ? errorId : undefined}
           placeholder={placeholder}
-          className="w-full min-h-[44px] pl-10 pr-12 py-gutter-sm rounded-md bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface font-body text-body-md placeholder:text-light-outline focus:border-light-primary focus:ring-2 focus:ring-light-primary/20 focus:outline-none dark:bg-dark-surface-container-lowest dark:border-dark-outline-variant dark:text-dark-on-surface dark:placeholder:text-dark-outline dark:focus:border-dark-primary dark:focus:ring-dark-primary/20"
+          className={`w-full min-h-[44px] pl-10 pr-12 py-gutter-sm rounded-md bg-light-surface-container-lowest border text-light-on-surface font-body text-body-md placeholder:text-light-outline focus:ring-2 focus:outline-none dark:bg-dark-surface-container-lowest dark:text-dark-on-surface dark:placeholder:text-dark-outline ${
+            error
+              ? 'border-light-error focus:border-light-error focus:ring-light-error/20 dark:border-dark-error dark:focus:border-dark-error dark:focus:ring-dark-error/20'
+              : 'border-light-outline-variant focus:border-light-primary focus:ring-light-primary/20 dark:border-dark-outline-variant dark:focus:border-dark-primary dark:focus:ring-dark-primary/20'
+          }`}
         />
         <button
           type="button"
           onClick={onToggleVisibility}
           aria-label={visible ? 'Ocultar contraseña' : 'Mostrar contraseña'}
           aria-pressed={visible}
-          className="absolute right-1.5 inline-flex items-center justify-center w-9 h-9 rounded-md text-light-on-surface-variant hover:bg-light-surface-container-low focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary dark:text-dark-on-surface-variant dark:hover:bg-dark-surface-container-high dark:focus-visible:ring-dark-primary cursor-pointer"
+          className="absolute right-0 inline-flex items-center justify-center w-[44px] h-[44px] rounded-md text-light-on-surface-variant hover:bg-light-surface-container-low focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary dark:text-dark-on-surface-variant dark:hover:bg-dark-surface-container-high dark:focus-visible:ring-dark-primary cursor-pointer"
         >
           <span className="material-symbols-outlined text-[20px]" aria-hidden="true">
             {visible ? 'visibility_off' : 'visibility'}
           </span>
         </button>
       </div>
+      {error && (
+        <p
+          id={errorId}
+          role="alert"
+          className="flex items-start gap-gutter-xs font-label text-label-sm text-light-error dark:text-dark-error animate-fade-slide-in"
+        >
+          <span className="material-symbols-outlined text-[16px] shrink-0" aria-hidden="true">
+            error
+          </span>
+          <span>{error}</span>
+        </p>
+      )}
     </div>
   );
 }
 
 /**
- * Password reset view for HidraMax POS following the Turbo POS design system.
+ * Password reset view for TurboPOS following the Turbo POS design system.
  */
 export default function ResetPasswordPage({ onResetPassword, onBackToLogin }) {
   const [searchParams] = useSearchParams();
@@ -69,6 +103,9 @@ export default function ResetPasswordPage({ onResetPassword, onBackToLogin }) {
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [status, setStatus] = useState(null);
+  const [fieldErrors, setFieldErrors] = useState({});
+  const [touched, setTouched] = useState({});
+  const [passwordFocused, setPasswordFocused] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [tokenValidation, setTokenValidation] = useState({
     token: '',
@@ -94,11 +131,11 @@ export default function ResetPasswordPage({ onResetPassword, onBackToLogin }) {
 
   useEffect(() => {
     if (tokenStatus === 'invalid') {
-      document.title = 'Enlace no válido — HidraMax POS';
+      document.title = 'Enlace no válido — TurboPOS';
     } else if (tokenStatus === 'checking') {
-      document.title = 'Verificando enlace — HidraMax POS';
+      document.title = 'Verificando enlace — TurboPOS';
     } else {
-      document.title = 'Restablecer contraseña — HidraMax POS';
+      document.title = 'Restablecer contraseña — TurboPOS';
     }
   }, [tokenStatus]);
 
@@ -130,31 +167,33 @@ export default function ResetPasswordPage({ onResetPassword, onBackToLogin }) {
     if (status) setStatus(null);
   };
 
+  const setFieldError = (field, message) => {
+    setFieldErrors((prev) => {
+      if (!message) {
+        if (!prev[field]) return prev;
+        const next = { ...prev };
+        delete next[field];
+        return next;
+      }
+      if (prev[field] === message) return prev;
+      return { ...prev, [field]: message };
+    });
+  };
+
   const handleSubmit = async (event) => {
     event.preventDefault();
     if (isSubmitting) return;
 
-    if (!password || !confirmPassword) {
-      setStatus({
-        type: 'error',
-        message: 'Completa todos los campos requeridos.',
-      });
-      return;
-    }
+    setStatus(null);
+    setTouched({ password: true, confirmPassword: true });
 
-    if (password.length < 8) {
-      setStatus({
-        type: 'error',
-        message: 'La contraseña debe tener al menos 8 caracteres.',
-      });
-      return;
-    }
-
-    if (password !== confirmPassword) {
-      setStatus({
-        type: 'error',
-        message: 'Las contraseñas no coinciden.',
-      });
+    const validationErrors = validateResetPasswordForm({ password, confirmPassword });
+    if (Object.keys(validationErrors).length > 0) {
+      setFieldErrors(validationErrors);
+      const firstInvalid = validationErrors.password
+        ? 'reset-password'
+        : 'reset-password-confirm';
+      document.getElementById(firstInvalid)?.focus();
       return;
     }
 
@@ -166,13 +205,13 @@ export default function ResetPasswordPage({ onResetPassword, onBackToLogin }) {
       return;
     }
 
+    setFieldErrors({});
+
     if (onResetPassword) {
-      setStatus(null);
       onResetPassword({ token, password, confirmPassword });
       return;
     }
 
-    setStatus(null);
     setIsSubmitting(true);
     try {
       const data = await resetPasswordRequest({ token, password, confirmPassword });
@@ -290,12 +329,34 @@ export default function ResetPasswordPage({ onResetPassword, onBackToLogin }) {
                   disabled={isSubmitting}
                   value={password}
                   onChange={(event) => {
-                    setPassword(event.target.value);
+                    const nextValue = event.target.value;
+                    setPassword(nextValue);
                     clearStatus();
+                    if (touched.password || fieldErrors.password) {
+                      setFieldError('password', validatePassword(nextValue));
+                    }
+                    if (touched.confirmPassword || fieldErrors.confirmPassword || confirmPassword) {
+                      setFieldError(
+                        'confirmPassword',
+                        validateConfirmPassword(confirmPassword, nextValue),
+                      );
+                    }
                   }}
+                  onFocus={() => setPasswordFocused(true)}
+                  onBlur={() => {
+                    setPasswordFocused(false);
+                    setTouched((prev) => ({ ...prev, password: true }));
+                    setFieldError('password', validatePassword(password));
+                  }}
+                  error={fieldErrors.password}
                   visible={showPassword}
                   onToggleVisibility={() => setShowPassword((prev) => !prev)}
                   placeholder="Mínimo 8 caracteres"
+                />
+
+                <PasswordChecklist
+                  password={password}
+                  visible={passwordFocused || Boolean(password) || Boolean(touched.password)}
                 />
 
                 <PasswordField
@@ -304,9 +365,24 @@ export default function ResetPasswordPage({ onResetPassword, onBackToLogin }) {
                   disabled={isSubmitting}
                   value={confirmPassword}
                   onChange={(event) => {
-                    setConfirmPassword(event.target.value);
+                    const nextValue = event.target.value;
+                    setConfirmPassword(nextValue);
                     clearStatus();
+                    if (touched.confirmPassword || fieldErrors.confirmPassword) {
+                      setFieldError(
+                        'confirmPassword',
+                        validateConfirmPassword(nextValue, password),
+                      );
+                    }
                   }}
+                  onBlur={() => {
+                    setTouched((prev) => ({ ...prev, confirmPassword: true }));
+                    setFieldError(
+                      'confirmPassword',
+                      validateConfirmPassword(confirmPassword, password),
+                    );
+                  }}
+                  error={fieldErrors.confirmPassword}
                   visible={showConfirmPassword}
                   onToggleVisibility={() => setShowConfirmPassword((prev) => !prev)}
                   placeholder="Repite la nueva contraseña"
@@ -319,7 +395,7 @@ export default function ResetPasswordPage({ onResetPassword, onBackToLogin }) {
                     className={
                       status.type === 'error'
                         ? 'px-gutter-md py-gutter-sm rounded-md bg-light-error-container text-light-on-error-container dark:bg-dark-error-container dark:text-dark-on-error-container font-body text-body-md'
-                        : 'px-gutter-md py-gutter-sm rounded-md bg-success-container text-on-success-container dark:bg-on-success-container dark:text-success-container font-body text-body-md'
+                        : 'px-gutter-md py-gutter-sm rounded-md bg-success-container text-on-success-container dark:bg-dark-success-container dark:text-dark-on-success-container font-body text-body-md'
                     }
                   >
                     {status.message}

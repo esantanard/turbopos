@@ -88,7 +88,7 @@ export default function UserMenu({
         <div
           role="menu"
           aria-label="Opciones de sesión"
-          className="absolute right-0 mt-gutter-xs w-72 rounded-lg border border-light-outline-variant bg-light-surface-container-lowest dark:border-dark-outline-variant dark:bg-dark-surface-container-low shadow-[0_12px_32px_rgba(15,38,56,0.16)] dark:shadow-[0_16px_40px_rgba(0,0,0,0.55)] z-40 overflow-hidden animate-pop-in origin-top-right"
+          className="absolute right-0 mt-gutter-xs w-72 rounded-lg border border-light-outline-variant bg-light-surface-container-lowest dark:border-dark-outline-variant dark:bg-dark-surface-container-low shadow-[var(--shadow-overlay-light)] dark:shadow-[var(--shadow-overlay-dark)] z-40 overflow-hidden animate-pop-in origin-top-right"
         >
           {/* Header block: avatar, name, email */}
           <div className="px-gutter-md py-3.5 border-b border-light-outline-variant dark:border-dark-outline-variant flex items-center gap-3">
