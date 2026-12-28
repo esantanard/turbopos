@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Image, StyleSheet, View } from 'react-native';
 import Svg, { Circle, G, Line, Path, Polygon, Rect, Text as SvgText } from 'react-native-svg';
+import { FONTS } from '../../theme/tokens';
 
 export default function BeverageArtwork({ product, height = 78 }) {
   const [imgFailed, setImgFailed] = useState(false);
@@ -136,6 +137,7 @@ export default function BeverageArtwork({ product, height = 78 }) {
               x="60"
               y="59"
               textAnchor="middle"
+              fontFamily={FONTS.headlineExtraBold}
               fontSize="8.5"
               fontWeight="800"
               fill={accent}
@@ -168,6 +170,7 @@ export default function BeverageArtwork({ product, height = 78 }) {
               x="60"
               y="62.2"
               textAnchor="middle"
+              fontFamily={FONTS.headlineExtraBold}
               fontSize="9.5"
               fontWeight="800"
               fill={accent}

@@ -7,38 +7,52 @@ import {
   StyleSheet,
   Text,
   View,
+  useWindowDimensions,
 } from 'react-native';
-import { MaterialIcons } from '@expo/vector-icons';
-import { Link, router } from 'expo-router';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { Link } from 'expo-router';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import Button from '../components/Button';
 import Input from '../components/Input';
 import Logo from '../components/Logo';
 import ThemeToggle from '../components/ThemeToggle';
 import { requestPasswordResetRequest } from '../services/auth.service';
 import { useTheme } from '../theme/ThemeProvider';
-import { FONTS, RADII, SPACING } from '../theme/tokens';
+import { RADII, SPACING, TYPOGRAPHY } from '../theme/tokens';
+import {
+  validateEmail,
+  validateForgotPasswordForm,
+} from '../utils/authValidation';
 
 export default function ForgotPasswordScreen() {
+  const { width } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
   const { colors, isDark } = useTheme();
+  const cardPadding = width >= 480 ? SPACING.xl : SPACING.lg;
+
   const [email, setEmail] = useState('');
   const [fieldError, setFieldError] = useState('');
+  const [touched, setTouched] = useState(false);
   const [status, setStatus] = useState(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const handleSubmit = async () => {
     if (isSubmitting) return;
-    const trimmedEmail = email.trim();
-    if (!trimmedEmail) {
-      setFieldError('El correo es requerido');
+    setTouched(true);
+    setStatus(null);
+
+    const validationErrors = validateForgotPasswordForm({ email });
+    if (validationErrors.email) {
+      setFieldError(validationErrors.email);
       return;
     }
 
+    const trimmedEmail = email.trim();
     setFieldError('');
-    setStatus(null);
     setIsSubmitting(true);
     try {
       const data = await requestPasswordResetRequest({ email: trimmedEmail });
+      setEmail('');
+      setTouched(false);
       setStatus({
         type: 'success',
         message:
@@ -51,7 +65,7 @@ export default function ForgotPasswordScreen() {
       } else {
         setStatus({
           type: 'error',
-          message: error.message || 'No se pudo enviar el enlace de recuperación.',
+          message: error.message || 'Ocurrió un error al enviar el enlace de recuperación.',
         });
       }
     } finally {
@@ -61,7 +75,7 @@ export default function ForgotPasswordScreen() {
 
   return (
     <SafeAreaView style={[styles.safe, { backgroundColor: colors.surface }]}>
-      <View style={styles.topRight}>
+      <View style={[styles.topRight, { top: insets.top + SPACING.sm }]}>
         <ThemeToggle />
       </View>
 
@@ -81,6 +95,7 @@ export default function ForgotPasswordScreen() {
               style={[
                 styles.card,
                 {
+                  padding: cardPadding,
                   backgroundColor: isDark
                     ? colors.surfaceContainerLow
                     : colors.surfaceContainerLowest,
@@ -88,114 +103,99 @@ export default function ForgotPasswordScreen() {
                 },
               ]}
             >
-              {status?.type === 'success' ? (
-                <View style={styles.centerBox}>
+              <View style={styles.headingGroup}>
+                <Text style={[styles.heading, { color: colors.onSurface }]}>
+                  Recuperar contraseña
+                </Text>
+                <Text style={[styles.lead, { color: colors.onSurfaceVariant }]}>
+                  Ingresa tu correo electrónico y te enviaremos un enlace para
+                  restablecer tu contraseña.
+                </Text>
+              </View>
+
+              <View style={styles.form}>
+                <Input
+                  label="Correo electrónico"
+                  value={email}
+                  onChangeText={(text) => {
+                    setEmail(text);
+                    if (status) setStatus(null);
+                    if (touched || fieldError) {
+                      setFieldError(validateEmail(text));
+                    }
+                  }}
+                  onBlur={() => {
+                    setTouched(true);
+                    setFieldError(validateEmail(email));
+                  }}
+                  placeholder="nombre@turbopos.mx"
+                  icon="mail"
+                  keyboardType="email-address"
+                  autoComplete="email"
+                  editable={!isSubmitting}
+                  error={fieldError}
+                  returnKeyType="send"
+                  onSubmitEditing={handleSubmit}
+                />
+
+                {status && (
                   <View
+                    accessibilityLiveRegion="polite"
                     style={[
-                      styles.iconCircle,
-                      { backgroundColor: colors.successContainer },
+                      styles.banner,
+                      {
+                        backgroundColor:
+                          status.type === 'error'
+                            ? colors.errorContainer
+                            : colors.successContainer,
+                      },
                     ]}
                   >
-                    <MaterialIcons
-                      name="mark-email-unread"
-                      size={32}
-                      color={colors.onSuccessContainer}
-                    />
-                  </View>
-                  <Text style={[styles.headingCenter, { color: colors.onSurface }]}>
-                    Revisa tu correo
-                  </Text>
-                  <Text
-                    style={[styles.leadCenter, { color: colors.onSurfaceVariant }]}
-                  >
-                    {status.message}
-                  </Text>
-                  <Button
-                    title="Volver a iniciar sesión"
-                    icon="login"
-                    onPress={() => router.replace('/login')}
-                    fullWidth
-                  />
-                </View>
-              ) : (
-                <>
-                  <View style={styles.headingGroup}>
-                    <Text style={[styles.heading, { color: colors.onSurface }]}>
-                      Recuperar acceso
-                    </Text>
                     <Text
-                      style={[styles.lead, { color: colors.onSurfaceVariant }]}
+                      style={[
+                        styles.bannerText,
+                        {
+                          color:
+                            status.type === 'error'
+                              ? colors.onErrorContainer
+                              : colors.onSuccessContainer,
+                        },
+                      ]}
                     >
-                      Ingresa tu correo electrónico y te enviaremos un enlace para
-                      crear una nueva contraseña.
+                      {status.message}
                     </Text>
                   </View>
+                )}
 
-                  <View style={styles.form}>
-                    <Input
-                      label="Correo electrónico"
-                      value={email}
-                      onChangeText={(text) => {
-                        setEmail(text);
-                        if (fieldError) setFieldError('');
-                        if (status) setStatus(null);
-                      }}
-                      placeholder="nombre@turbopos.mx"
-                      icon="mail"
-                      keyboardType="email-address"
-                      editable={!isSubmitting}
-                      error={fieldError}
-                      returnKeyType="send"
-                      onSubmitEditing={handleSubmit}
-                    />
+                <Button
+                  title={
+                    isSubmitting
+                      ? 'Enviando enlace...'
+                      : 'Enviar enlace de recuperación'
+                  }
+                  icon="send"
+                  loading={isSubmitting}
+                  onPress={handleSubmit}
+                  fullWidth
+                />
+              </View>
 
-                    {status?.type === 'error' && (
-                      <View
-                        style={[
-                          styles.banner,
-                          { backgroundColor: colors.errorContainer },
-                        ]}
-                      >
-                        <Text
-                          style={[
-                            styles.bannerText,
-                            { color: colors.onErrorContainer },
-                          ]}
-                        >
-                          {status.message}
-                        </Text>
-                      </View>
-                    )}
-
-                    <Button
-                      title={
-                        isSubmitting
-                          ? 'Enviando enlace...'
-                          : 'Enviar enlace de recuperación'
-                      }
-                      icon="send"
-                      loading={isSubmitting}
-                      onPress={handleSubmit}
-                      fullWidth
-                    />
-                  </View>
-
-                  <View
-                    style={[
-                      styles.footer,
-                      { borderTopColor: colors.outlineVariant },
-                    ]}
-                  >
-                    <Link href="/login" asChild>
-                      <Pressable hitSlop={8}>
-                        <Text style={[styles.linkText, { color: colors.primary }]}>
-                          Volver a iniciar sesión
-                        </Text>
-                      </Pressable>
-                    </Link>
-                  </View>
-                </>
-              )}
+              <View
+                style={[styles.footer, { borderTopColor: colors.outlineVariant }]}
+              >
+                <Text
+                  style={[styles.footerLabel, { color: colors.onSurfaceVariant }]}
+                >
+                  ¿Recordaste tu contraseña?
+                </Text>
+                <Link href="/login" asChild>
+                  <Pressable hitSlop={8}>
+                    <Text style={[styles.linkText, { color: colors.primary }]}>
+                      Volver a iniciar sesión
+                    </Text>
+                  </Pressable>
+                </Link>
+              </View>
             </View>
           </View>
         </ScrollView>
@@ -209,7 +209,6 @@ const styles = StyleSheet.create({
   flex: { flex: 1 },
   topRight: {
     position: 'absolute',
-    top: 52,
     right: SPACING.pageMargin,
     zIndex: 10,
   },
@@ -222,7 +221,7 @@ const styles = StyleSheet.create({
   },
   container: {
     width: '100%',
-    maxWidth: 440,
+    maxWidth: 448,
     gap: SPACING.lg,
   },
   card: {
@@ -233,56 +232,33 @@ const styles = StyleSheet.create({
   },
   headingGroup: { gap: SPACING.xs },
   heading: {
-    fontFamily: FONTS.headlineBold,
-    fontSize: 26,
-    lineHeight: 32,
+    ...TYPOGRAPHY.headlineLg,
   },
   lead: {
-    fontFamily: FONTS.bodyRegular,
-    fontSize: 14,
-    lineHeight: 20,
+    ...TYPOGRAPHY.bodyMd,
   },
   form: { gap: SPACING.md },
-  centerBox: {
-    alignItems: 'center',
-    gap: SPACING.md,
-    paddingVertical: SPACING.sm,
-  },
-  iconCircle: {
-    width: 64,
-    height: 64,
-    borderRadius: RADII.full,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  headingCenter: {
-    fontFamily: FONTS.headlineBold,
-    fontSize: 24,
-    textAlign: 'center',
-  },
-  leadCenter: {
-    fontFamily: FONTS.bodyRegular,
-    fontSize: 14,
-    lineHeight: 20,
-    textAlign: 'center',
-  },
   banner: {
     paddingHorizontal: SPACING.md,
     paddingVertical: 10,
     borderRadius: RADII.md,
   },
   bannerText: {
-    fontFamily: FONTS.bodyRegular,
-    fontSize: 14,
-    lineHeight: 20,
+    ...TYPOGRAPHY.bodyMd,
   },
   footer: {
     paddingTop: SPACING.md,
     borderTopWidth: 1,
+    flexDirection: 'row',
+    flexWrap: 'wrap',
     alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+  },
+  footerLabel: {
+    ...TYPOGRAPHY.bodyMd,
   },
   linkText: {
-    fontFamily: FONTS.bodySemiBold,
-    fontSize: 14,
+    ...TYPOGRAPHY.labelLg,
   },
 });

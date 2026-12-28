@@ -5,14 +5,18 @@ import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { useFonts } from 'expo-font';
 import {
+  Manrope_600SemiBold,
   Manrope_700Bold,
   Manrope_800ExtraBold,
 } from '@expo-google-fonts/manrope';
 import {
   InstrumentSans_400Regular,
+  InstrumentSans_500Medium,
   InstrumentSans_600SemiBold,
+  InstrumentSans_700Bold,
 } from '@expo-google-fonts/instrument-sans';
 import {
+  SourceCodePro_500Medium,
   SourceCodePro_600SemiBold,
   SourceCodePro_700Bold,
 } from '@expo-google-fonts/source-code-pro';
@@ -53,10 +57,14 @@ function RootNavigator() {
 
 export default function RootLayout() {
   const [fontsLoaded, fontError] = useFonts({
+    Manrope_600SemiBold,
     Manrope_700Bold,
     Manrope_800ExtraBold,
     InstrumentSans_400Regular,
+    InstrumentSans_500Medium,
     InstrumentSans_600SemiBold,
+    InstrumentSans_700Bold,
+    SourceCodePro_500Medium,
     SourceCodePro_600SemiBold,
     SourceCodePro_700Bold,
   });

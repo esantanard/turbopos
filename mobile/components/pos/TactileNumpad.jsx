@@ -1,16 +1,30 @@
-import { useEffect, useState } from 'react';
-import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import { useEffect, useRef, useState } from 'react';
+import { StyleSheet, Text, View } from 'react-native';
 import { MaterialIcons } from '@expo/vector-icons';
 import { formatCurrencyShort } from '../../data/posCatalog';
 import { useTheme } from '../../theme/ThemeProvider';
-import { FONTS, RADII, SPACING } from '../../theme/tokens';
+import {
+  FONTS,
+  MOTION,
+  RADII,
+  SPACING,
+  TOUCH_TARGETS,
+  getElevationStyle,
+} from '../../theme/tokens';
 import Button from '../Button';
+import AnimatedBackdropModal from '../motion/AnimatedBackdropModal';
+import PressableScale from '../motion/PressableScale';
 
 const NUMPAD_KEYS = ['7', '8', '9', '4', '5', '6', '1', '2', '3', 'C', '0', 'BS'];
 
 export default function TactileNumpad({ context, onApply, onClose }) {
   const { colors, isDark } = useTheme();
   const [buffer, setBuffer] = useState('');
+  const lastContextRef = useRef(null);
+
+  if (context) {
+    lastContextRef.current = context;
+  }
 
   useEffect(() => {
     if (context) {
@@ -22,7 +36,7 @@ export default function TactileNumpad({ context, onApply, onClose }) {
     }
   }, [context]);
 
-  if (!context) return null;
+  const activeContext = context || lastContextRef.current;
 
   const handleKey = (key) => {
     if (key === 'C') {
@@ -40,155 +54,133 @@ export default function TactileNumpad({ context, onApply, onClose }) {
   };
 
   const rawValue = buffer || '0';
-  const displayValue = context.isCurrency
+  const displayValue = activeContext?.isCurrency
     ? formatCurrencyShort(Number(rawValue))
     : rawValue;
 
   return (
-    <Modal
+    <AnimatedBackdropModal
       visible={Boolean(context)}
-      transparent
-      animationType="fade"
+      variant="popIn"
       onRequestClose={onClose}
+      containerStyle={styles.backdropPad}
+      contentStyle={[
+        styles.dialog,
+        getElevationStyle('overlay', isDark),
+        {
+          backgroundColor: isDark
+            ? colors.surfaceContainerLow
+            : colors.surfaceContainerLowest,
+          borderColor: colors.outlineVariant,
+        },
+      ]}
     >
-      <Pressable
-        style={[styles.backdrop, { backgroundColor: colors.scrim }]}
-        onPress={onClose}
-      >
-        <Pressable
-          onPress={() => {}}
+      <View style={styles.header}>
+        <Text
+          numberOfLines={1}
+          style={[styles.title, { color: colors.onSurface }]}
+        >
+          {activeContext?.title || 'Ingresar cantidad'}
+        </Text>
+        <PressableScale
+          scaleTo={MOTION.pressScale.default}
+          onPress={onClose}
+          accessibilityRole="button"
+          accessibilityLabel="Cerrar teclado numérico"
           style={[
-            styles.dialog,
+            styles.closeBtn,
             {
+              borderColor: colors.outlineVariant,
               backgroundColor: isDark
                 ? colors.surfaceContainerLow
                 : colors.surfaceContainerLowest,
-              borderColor: colors.outlineVariant,
             },
           ]}
         >
-          <View style={styles.header}>
-            <Text
-              numberOfLines={1}
-              style={[styles.title, { color: colors.onSurface }]}
-            >
-              {context.title || 'Ingresar cantidad'}
-            </Text>
-            <Pressable
-              onPress={onClose}
+          <MaterialIcons name="close" size={20} color={colors.onSurface} />
+        </PressableScale>
+      </View>
+
+      <View
+        style={[
+          styles.display,
+          {
+            backgroundColor: isDark
+              ? colors.surfaceContainer
+              : colors.surfaceContainerLow,
+            borderColor: colors.primary,
+          },
+        ]}
+      >
+        <Text
+          numberOfLines={1}
+          style={[styles.hint, { color: colors.onSurfaceVariant }]}
+        >
+          {activeContext?.hint || ''}
+        </Text>
+        <Text style={[styles.value, { color: colors.onSurface }]}>
+          {displayValue}
+        </Text>
+      </View>
+
+      <View style={styles.grid}>
+        {NUMPAD_KEYS.map((key) => {
+          const isAction = key === 'C' || key === 'BS';
+          const actionFg = isDark ? colors.onPrimaryContainer : colors.onSurface;
+          return (
+            <PressableScale
+              key={key}
+              scaleTo={MOTION.pressScale.key}
+              onPress={() => handleKey(key)}
               accessibilityRole="button"
-              accessibilityLabel="Cerrar teclado numérico"
+              accessibilityLabel={
+                key === 'BS' ? 'Borrar dígito' : key === 'C' ? 'Limpiar' : key
+              }
               style={[
-                styles.closeBtn,
+                styles.key,
                 {
-                  borderColor: colors.outlineVariant,
-                  backgroundColor: isDark
-                    ? colors.surfaceContainerLow
-                    : colors.surfaceContainerLowest,
+                  backgroundColor: isAction
+                    ? colors.secondaryContainer
+                    : isDark
+                      ? colors.surfaceContainer
+                      : colors.surfaceContainerLow,
+                  borderColor: isAction
+                    ? colors.secondaryContainer
+                    : colors.outlineVariant,
+                  borderWidth: isAction ? 0 : 1,
                 },
               ]}
             >
-              <MaterialIcons name="close" size={20} color={colors.onSurface} />
-            </Pressable>
-          </View>
+              {key === 'BS' ? (
+                <MaterialIcons name="backspace" size={20} color={actionFg} />
+              ) : key === 'C' ? (
+                <Text style={[styles.actionText, { color: actionFg }]}>
+                  Limpiar
+                </Text>
+              ) : (
+                <Text style={[styles.digitText, { color: colors.onSurface }]}>
+                  {key}
+                </Text>
+              )}
+            </PressableScale>
+          );
+        })}
+      </View>
 
-          <View
-            style={[
-              styles.display,
-              {
-                backgroundColor: isDark
-                  ? colors.surfaceContainer
-                  : colors.surfaceContainerLow,
-                borderColor: colors.primary,
-              },
-            ]}
-          >
-            <Text
-              numberOfLines={1}
-              style={[styles.hint, { color: colors.onSurfaceVariant }]}
-            >
-              {context.hint || ''}
-            </Text>
-            <Text style={[styles.value, { color: colors.onSurface }]}>
-              {displayValue}
-            </Text>
-          </View>
-
-          <View style={styles.grid}>
-            {NUMPAD_KEYS.map((key) => {
-              const isAction = key === 'C' || key === 'BS';
-              return (
-                <Pressable
-                  key={key}
-                  onPress={() => handleKey(key)}
-                  accessibilityRole="button"
-                  accessibilityLabel={
-                    key === 'BS' ? 'Borrar dígito' : key === 'C' ? 'Limpiar' : key
-                  }
-                  style={({ pressed }) => [
-                    styles.key,
-                    {
-                      backgroundColor: isAction
-                        ? colors.secondaryContainer
-                        : isDark
-                          ? colors.surfaceContainer
-                          : colors.surfaceContainerLow,
-                      borderColor: isAction ? colors.secondaryContainer : colors.outlineVariant,
-                      borderWidth: isAction ? 0 : 1,
-                      transform: [{ scale: pressed ? 0.95 : 1 }],
-                    },
-                  ]}
-                >
-                  {key === 'BS' ? (
-                    <MaterialIcons
-                      name="backspace"
-                      size={20}
-                      color={
-                        isDark ? colors.onSecondaryContainer : colors.onSurface
-                      }
-                    />
-                  ) : key === 'C' ? (
-                    <Text
-                      style={[
-                        styles.actionText,
-                        {
-                          color: isDark
-                            ? colors.onSecondaryContainer
-                            : colors.onSurface,
-                        },
-                      ]}
-                    >
-                      Limpiar
-                    </Text>
-                  ) : (
-                    <Text style={[styles.digitText, { color: colors.onSurface }]}>
-                      {key}
-                    </Text>
-                  )}
-                </Pressable>
-              );
-            })}
-          </View>
-
-          <Button
-            title="Aplicar"
-            size="md"
-            fullWidth
-            haptic
-            onPress={() => onApply(Math.max(0, parseInt(buffer || '0', 10)))}
-            style={styles.applyBtn}
-          />
-        </Pressable>
-      </Pressable>
-    </Modal>
+      <Button
+        title="Aplicar"
+        size="md"
+        fullWidth
+        haptic
+        onPress={() => onApply(Math.max(0, parseInt(buffer || '0', 10)))}
+        style={styles.applyBtn}
+      />
+    </AnimatedBackdropModal>
   );
 }
 
 const styles = StyleSheet.create({
-  backdrop: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
+  backdropPad: {
     padding: SPACING.md,
   },
   dialog: {
@@ -198,11 +190,6 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     padding: SPACING.md,
     gap: 12,
-    shadowColor: '#0F2638',
-    shadowOffset: { width: 0, height: 12 },
-    shadowOpacity: 0.18,
-    shadowRadius: 24,
-    elevation: 10,
   },
   header: {
     flexDirection: 'row',
@@ -217,8 +204,8 @@ const styles = StyleSheet.create({
     lineHeight: 20,
   },
   closeBtn: {
-    width: 44,
-    height: 44,
+    width: TOUCH_TARGETS.min,
+    height: TOUCH_TARGETS.min,
     borderRadius: RADII.md,
     borderWidth: 1,
     alignItems: 'center',
@@ -253,7 +240,7 @@ const styles = StyleSheet.create({
   },
   key: {
     width: '31.3%',
-    minHeight: 52,
+    minHeight: TOUCH_TARGETS.numpadKey,
     borderRadius: RADII.md,
     alignItems: 'center',
     justifyContent: 'center',
@@ -267,6 +254,6 @@ const styles = StyleSheet.create({
     fontSize: 14,
   },
   applyBtn: {
-    minHeight: 50,
+    minHeight: TOUCH_TARGETS.buttonApply,
   },
 });

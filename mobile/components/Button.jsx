@@ -1,8 +1,8 @@
-import { ActivityIndicator, Platform, Pressable, StyleSheet, Text } from 'react-native';
+import { ActivityIndicator, StyleSheet, Text } from 'react-native';
 import { MaterialIcons } from '@expo/vector-icons';
-import * as Haptics from 'expo-haptics';
 import { useTheme } from '../theme/ThemeProvider';
-import { FONTS, RADII, SPACING } from '../theme/tokens';
+import { FONTS, MOTION, RADII, SPACING, TOUCH_TARGETS } from '../theme/tokens';
+import PressableScale from './motion/PressableScale';
 
 export default function Button({
   title,
@@ -40,6 +40,12 @@ export default function Button({
       fg: colors.tertiary,
       pressedBg: colors.errorContainer,
     },
+    ghostError: {
+      bg: 'transparent',
+      border: 'transparent',
+      fg: colors.error,
+      pressedBg: colors.errorContainer,
+    },
     danger: {
       bg: isDark ? colors.surfaceContainerLow : colors.surfaceContainerLowest,
       border: colors.outlineVariant,
@@ -60,18 +66,14 @@ export default function Button({
     },
   }[variant];
 
-  const handlePress = () => {
-    if (isDisabled) return;
-    if (haptic && Platform.OS !== 'web') {
-      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
-    }
-    onPress?.();
-  };
+  const isGhost = variant === 'ghost' || variant === 'ghostError';
 
   return (
-    <Pressable
-      onPress={handlePress}
+    <PressableScale
+      onPress={onPress}
       disabled={isDisabled}
+      haptic={haptic ? 'light' : false}
+      scaleTo={size === 'lg' ? MOTION.pressScale.subtle : MOTION.pressScale.default}
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel || title}
       accessibilityState={{ disabled: isDisabled, busy: loading }}
@@ -82,9 +84,8 @@ export default function Button({
         {
           backgroundColor: pressed ? palette.pressedBg : palette.bg,
           borderColor: palette.border,
-          borderWidth: variant === 'ghost' ? 0 : 1,
+          borderWidth: isGhost ? 0 : 1,
           opacity: isDisabled ? 0.45 : 1,
-          transform: [{ scale: pressed && !isDisabled ? 0.985 : 1 }],
         },
         style,
       ]}
@@ -106,7 +107,7 @@ export default function Button({
       >
         {title}
       </Text>
-    </Pressable>
+    </PressableScale>
   );
 }
 
@@ -120,15 +121,15 @@ const styles = StyleSheet.create({
     paddingHorizontal: SPACING.md,
   },
   sm: {
-    minHeight: 44,
+    minHeight: TOUCH_TARGETS.min,
     paddingHorizontal: 12,
   },
   md: {
-    minHeight: 46,
+    minHeight: TOUCH_TARGETS.buttonMd,
     paddingHorizontal: SPACING.md,
   },
   lg: {
-    minHeight: 54,
+    minHeight: TOUCH_TARGETS.cta,
     paddingHorizontal: SPACING.lg,
   },
   fullWidth: {

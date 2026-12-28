@@ -1,15 +1,32 @@
 import { useEffect, useRef, useState } from 'react';
-import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { MaterialIcons } from '@expo/vector-icons';
 import { formatCurrency } from '../../data/posCatalog';
 import { useTheme } from '../../theme/ThemeProvider';
-import { FONTS, RADII, SPACING } from '../../theme/tokens';
+import {
+  FONTS,
+  MOTION,
+  RADII,
+  SPACING,
+  TOUCH_TARGETS,
+  getElevationStyle,
+} from '../../theme/tokens';
 import Button from '../Button';
+import AnimatedBackdropModal from '../motion/AnimatedBackdropModal';
+import PressableScale from '../motion/PressableScale';
 
 export default function TicketDetailModal({ ticket, onReprint, onVoid, onClose }) {
+  const { width } = useWindowDimensions();
+  const isTablet = width >= 840;
   const { colors, isDark } = useTheme();
   const [voidArmed, setVoidArmed] = useState(false);
   const timerRef = useRef(null);
+  const lastTicketRef = useRef(null);
+
+  if (ticket) {
+    lastTicketRef.current = ticket;
+  }
+  const activeTicket = ticket || lastTicketRef.current;
 
   useEffect(() => {
     setVoidArmed(false);
@@ -18,59 +35,57 @@ export default function TicketDetailModal({ ticket, onReprint, onVoid, onClose }
     };
   }, [ticket?.folio]);
 
-  if (!ticket) return null;
-
-  const isVoided = ticket.status === 'Anulado';
-  const subtotal = ticket.total / 1.16;
-  const tax = ticket.total - subtotal;
+  const isVoided = activeTicket?.status === 'Anulado';
+  const subtotal = (activeTicket?.total || 0) / 1.16;
+  const tax = (activeTicket?.total || 0) - subtotal;
 
   const handleVoidClick = () => {
-    if (isVoided) return;
+    if (!activeTicket || isVoided) return;
     if (!voidArmed) {
       setVoidArmed(true);
       if (timerRef.current) clearTimeout(timerRef.current);
-      timerRef.current = setTimeout(() => setVoidArmed(false), 3500);
+      timerRef.current = setTimeout(
+        () => setVoidArmed(false),
+        MOTION.duration.twoTapArm,
+      );
       return;
     }
     if (timerRef.current) clearTimeout(timerRef.current);
     setVoidArmed(false);
-    onVoid(ticket.folio);
+    onVoid(activeTicket.folio);
   };
 
   return (
-    <Modal
+    <AnimatedBackdropModal
       visible={Boolean(ticket)}
-      transparent
-      animationType="slide"
+      variant={isTablet ? 'slideLeft' : 'slideUp'}
       onRequestClose={onClose}
+      containerStyle={isTablet ? styles.backdropDrawer : styles.backdropSheet}
+      contentStyle={[
+        isTablet ? styles.drawer : styles.sheet,
+        getElevationStyle('overlay', isDark),
+        {
+          backgroundColor: isDark
+            ? colors.surfaceContainerLow
+            : colors.surfaceContainerLowest,
+          borderColor: colors.outlineVariant,
+        },
+      ]}
     >
-      <Pressable
-        style={[styles.backdrop, { backgroundColor: colors.scrim }]}
-        onPress={onClose}
-      >
-        <Pressable
-          onPress={() => {}}
-          style={[
-            styles.sheet,
-            {
-              backgroundColor: isDark
-                ? colors.surfaceContainerLow
-                : colors.surfaceContainerLowest,
-              borderColor: colors.outlineVariant,
-            },
-          ]}
-        >
+      {activeTicket && (
+        <>
           {/* Header */}
           <View style={[styles.header, { borderBottomColor: colors.outlineVariant }]}>
             <View style={styles.headerText}>
               <Text style={[styles.title, { color: colors.onSurface }]}>
-                Ticket {ticket.folio}
+                Ticket {activeTicket.folio}
               </Text>
               <Text style={[styles.subtitle, { color: colors.onSurfaceVariant }]}>
-                {ticket.time} · {ticket.method} · {ticket.status}
+                {activeTicket.time} · {activeTicket.method} · {activeTicket.status}
               </Text>
             </View>
-            <Pressable
+            <PressableScale
+              scaleTo={MOTION.pressScale.default}
               onPress={onClose}
               accessibilityRole="button"
               accessibilityLabel="Cerrar detalle de ticket"
@@ -85,17 +100,17 @@ export default function TicketDetailModal({ ticket, onReprint, onVoid, onClose }
               ]}
             >
               <MaterialIcons name="close" size={20} color={colors.onSurface} />
-            </Pressable>
+            </PressableScale>
           </View>
 
           {/* Items & Breakdown */}
           <ScrollView
-            style={styles.body}
+            style={isTablet ? styles.bodyDrawer : styles.bodySheet}
             contentContainerStyle={styles.bodyContent}
             showsVerticalScrollIndicator={false}
           >
             <View style={styles.itemsList}>
-              {ticket.items.map((item) => (
+              {activeTicket.items.map((item) => (
                 <View
                   key={item.id}
                   style={[
@@ -167,10 +182,10 @@ export default function TicketDetailModal({ ticket, onReprint, onVoid, onClose }
                   Total
                 </Text>
                 <Text style={[styles.totalValue, { color: colors.onSurface }]}>
-                  {formatCurrency(ticket.total)}
+                  {formatCurrency(activeTicket.total)}
                 </Text>
               </View>
-              {ticket.method === 'Efectivo' && (
+              {activeTicket.method === 'Efectivo' && (
                 <>
                   <View style={styles.summaryRow}>
                     <Text
@@ -181,7 +196,7 @@ export default function TicketDetailModal({ ticket, onReprint, onVoid, onClose }
                     <Text
                       style={[styles.summaryMono, { color: colors.onSurfaceVariant }]}
                     >
-                      {formatCurrency(ticket.cashReceived)}
+                      {formatCurrency(activeTicket.cashReceived)}
                     </Text>
                   </View>
                   <View style={styles.summaryRow}>
@@ -193,7 +208,7 @@ export default function TicketDetailModal({ ticket, onReprint, onVoid, onClose }
                     <Text
                       style={[styles.summaryMono, { color: colors.onSurfaceVariant }]}
                     >
-                      {formatCurrency(ticket.change)}
+                      {formatCurrency(activeTicket.change)}
                     </Text>
                   </View>
                 </>
@@ -202,14 +217,12 @@ export default function TicketDetailModal({ ticket, onReprint, onVoid, onClose }
           </ScrollView>
 
           {/* Footer Actions */}
-          <View
-            style={[styles.footer, { borderTopColor: colors.outlineVariant }]}
-          >
+          <View style={[styles.footer, { borderTopColor: colors.outlineVariant }]}>
             <Button
               title="Reimprimir"
               icon="print"
               variant="secondary"
-              onPress={() => onReprint(ticket.folio)}
+              onPress={() => onReprint(activeTicket.folio)}
               style={styles.footerBtn}
             />
             <Button
@@ -227,17 +240,20 @@ export default function TicketDetailModal({ ticket, onReprint, onVoid, onClose }
               style={styles.footerBtn}
             />
           </View>
-        </Pressable>
-      </Pressable>
-    </Modal>
+        </>
+      )}
+    </AnimatedBackdropModal>
   );
 }
 
 const styles = StyleSheet.create({
-  backdrop: {
-    flex: 1,
+  backdropSheet: {
     justifyContent: 'flex-end',
     alignItems: 'center',
+  },
+  backdropDrawer: {
+    justifyContent: 'flex-start',
+    alignItems: 'flex-end',
   },
   sheet: {
     width: '100%',
@@ -248,6 +264,13 @@ const styles = StyleSheet.create({
     borderTopWidth: 1,
     borderLeftWidth: 1,
     borderRightWidth: 1,
+    overflow: 'hidden',
+  },
+  drawer: {
+    width: 390,
+    maxWidth: '90%',
+    height: '100%',
+    borderLeftWidth: 1,
     overflow: 'hidden',
   },
   header: {
@@ -272,15 +295,18 @@ const styles = StyleSheet.create({
     marginTop: 2,
   },
   closeBtn: {
-    width: 44,
-    height: 44,
+    width: TOUCH_TARGETS.min,
+    height: TOUCH_TARGETS.min,
     borderRadius: RADII.md,
     borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  body: {
+  bodySheet: {
     flexGrow: 0,
+  },
+  bodyDrawer: {
+    flex: 1,
   },
   bodyContent: {
     padding: SPACING.md,
@@ -363,6 +389,6 @@ const styles = StyleSheet.create({
   },
   footerBtn: {
     flex: 1,
-    minHeight: 48,
+    minHeight: TOUCH_TARGETS.buttonAction,
   },
 });

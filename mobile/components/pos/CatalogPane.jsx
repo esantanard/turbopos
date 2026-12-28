@@ -1,7 +1,5 @@
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Platform,
-  Pressable,
   ScrollView,
   StyleSheet,
   Text,
@@ -9,12 +7,13 @@ import {
   View,
 } from 'react-native';
 import { MaterialIcons } from '@expo/vector-icons';
-import * as Haptics from 'expo-haptics';
 import { POS_CATEGORIES, formatCurrency } from '../../data/posCatalog';
 import { usePosStore } from '../../store/usePosStore';
 import { useTheme } from '../../theme/ThemeProvider';
-import { FONTS, RADII, SPACING } from '../../theme/tokens';
+import { FONTS, MOTION, RADII, TOUCH_TARGETS } from '../../theme/tokens';
 import Button from '../Button';
+import MotionSurface from '../motion/MotionSurface';
+import PressableScale from '../motion/PressableScale';
 import BeverageArtwork from './BeverageArtwork';
 
 export default function CatalogPane({ columns = 2, bottomPadding = 16 }) {
@@ -28,6 +27,12 @@ export default function CatalogPane({ columns = 2, bottomPadding = 16 }) {
   const [searchQuery, setSearchQuery] = useState('');
   const [tappedId, setTappedId] = useState(null);
   const tapTimer = useRef(null);
+
+  useEffect(() => {
+    return () => {
+      if (tapTimer.current) clearTimeout(tapTimer.current);
+    };
+  }, []);
 
   const cartQtyMap = useMemo(() => {
     const map = new Map();
@@ -52,14 +57,18 @@ export default function CatalogPane({ columns = 2, bottomPadding = 16 }) {
   }, [products, activeCategory, searchQuery]);
 
   const handleTapProduct = (productId) => {
-    if (Platform.OS !== 'web') {
-      Haptics.selectionAsync().catch(() => {});
-    }
     setTappedId(productId);
     if (tapTimer.current) clearTimeout(tapTimer.current);
-    tapTimer.current = setTimeout(() => setTappedId(null), 220);
+    tapTimer.current = setTimeout(
+      () => setTappedId(null),
+      MOTION.duration.tapHighlight,
+    );
     addToCart(productId);
   };
+
+  const secondaryContainerTextColor = isDark
+    ? colors.onPrimaryContainer
+    : colors.onSurface;
 
   const cardWidth = columns >= 3 ? '31.9%' : '48.4%';
 
@@ -81,8 +90,9 @@ export default function CatalogPane({ columns = 2, bottomPadding = 16 }) {
                 : products.filter((p) => p.category === category.id).length;
 
             return (
-              <Pressable
+              <PressableScale
                 key={category.id}
+                scaleTo={MOTION.pressScale.default}
                 onPress={() => setActiveCategory(category.id)}
                 accessibilityRole="tab"
                 accessibilityState={{ selected: active }}
@@ -111,9 +121,7 @@ export default function CatalogPane({ columns = 2, bottomPadding = 16 }) {
                     styles.countBadge,
                     {
                       backgroundColor: active
-                        ? isDark
-                          ? 'rgba(0, 51, 82, 0.22)'
-                          : 'rgba(255, 255, 255, 0.24)'
+                        ? colors.badgeOnPrimaryBg
                         : colors.surfaceContainer,
                     },
                   ]}
@@ -129,12 +137,13 @@ export default function CatalogPane({ columns = 2, bottomPadding = 16 }) {
                     {count}
                   </Text>
                 </View>
-              </Pressable>
+              </PressableScale>
             );
           })}
         </ScrollView>
 
-        <Pressable
+        <PressableScale
+          scaleTo={MOTION.pressScale.default}
           onPress={() => setSearchOpen((prev) => !prev)}
           accessibilityRole="button"
           accessibilityLabel="Buscar bebida o SKU"
@@ -154,30 +163,23 @@ export default function CatalogPane({ columns = 2, bottomPadding = 16 }) {
           <MaterialIcons
             name="qr-code-scanner"
             size={19}
-            color={
-              searchOpen && isDark
-                ? colors.onSecondaryContainer
-                : colors.onSurface
-            }
+            color={searchOpen ? secondaryContainerTextColor : colors.onSurface}
           />
           <Text
             style={[
               styles.searchBtnText,
               {
-                color:
-                  searchOpen && isDark
-                    ? colors.onSecondaryContainer
-                    : colors.onSurface,
+                color: searchOpen ? secondaryContainerTextColor : colors.onSurface,
               },
             ]}
           >
             Buscar
           </Text>
-        </Pressable>
+        </PressableScale>
       </View>
 
       {/* Collapsible SKU / Name Search Drawer */}
-      {searchOpen && (
+      <MotionSurface visible={searchOpen} variant="fadeSlideIn">
         <View
           style={[
             styles.searchDrawer,
@@ -195,11 +197,12 @@ export default function CatalogPane({ columns = 2, bottomPadding = 16 }) {
             onChangeText={setSearchQuery}
             placeholder="Buscar bebida o código SKU..."
             placeholderTextColor={colors.outline}
-            autoFocus
+            autoFocus={searchOpen}
             returnKeyType="search"
             style={[styles.searchInput, { color: colors.onSurface }]}
           />
-          <Pressable
+          <PressableScale
+            scaleTo={MOTION.pressScale.default}
             onPress={() => {
               setSearchQuery('');
               setSearchOpen(false);
@@ -209,9 +212,9 @@ export default function CatalogPane({ columns = 2, bottomPadding = 16 }) {
             style={styles.searchClose}
           >
             <MaterialIcons name="close" size={20} color={colors.onSurfaceVariant} />
-          </Pressable>
+          </PressableScale>
         </View>
-      )}
+      </MotionSurface>
 
       {/* Product Grid */}
       <ScrollView
@@ -232,9 +235,7 @@ export default function CatalogPane({ columns = 2, bottomPadding = 16 }) {
               const isSelected = inCart > 0;
               const isTapped = tappedId === product.id;
 
-              const borderColor = isSelected || isTapped
-                ? colors.primary
-                : 'transparent';
+              const borderColor = isTapped ? colors.primary : 'transparent';
 
               const cardBg = isOut || isMaxed
                 ? isDark
@@ -247,9 +248,11 @@ export default function CatalogPane({ columns = 2, bottomPadding = 16 }) {
                     : colors.surfaceContainerLowest;
 
               return (
-                <Pressable
+                <PressableScale
                   key={product.id}
                   disabled={isOut || isMaxed}
+                  haptic="selection"
+                  scaleTo={MOTION.pressScale.default}
                   onPress={() => handleTapProduct(product.id)}
                   accessibilityRole="button"
                   accessibilityLabel={`${product.title}, ${formatCurrency(product.price)}, ${isOut ? 'Agotado' : `${remaining} disponibles`}`}
@@ -261,7 +264,6 @@ export default function CatalogPane({ columns = 2, bottomPadding = 16 }) {
                       backgroundColor: cardBg,
                       borderColor: pressed && !isOut && !isMaxed ? colors.primary : borderColor,
                       opacity: isOut || isMaxed ? 0.6 : 1,
-                      transform: [{ scale: pressed && !isOut && !isMaxed ? 0.98 : 1 }],
                     },
                   ]}
                 >
@@ -277,11 +279,7 @@ export default function CatalogPane({ columns = 2, bottomPadding = 16 }) {
                         numberOfLines={1}
                         style={[
                           styles.unitText,
-                          {
-                            color: isDark
-                              ? colors.onSecondaryContainer
-                              : colors.onSurface,
-                          },
+                          { color: secondaryContainerTextColor },
                         ]}
                       >
                         {product.unit}
@@ -358,7 +356,7 @@ export default function CatalogPane({ columns = 2, bottomPadding = 16 }) {
                               { color: colors.onErrorContainer },
                             ]}
                           >
-                            Tope
+                            Tope en ticket
                           </Text>
                         </View>
                       ) : remaining <= 10 ? (
@@ -389,7 +387,7 @@ export default function CatalogPane({ columns = 2, bottomPadding = 16 }) {
                       )}
                     </View>
                   </View>
-                </Pressable>
+                </PressableScale>
               );
             })}
           </View>
@@ -450,7 +448,7 @@ const styles = StyleSheet.create({
     paddingRight: 4,
   },
   categoryPill: {
-    minHeight: 44,
+    minHeight: TOUCH_TARGETS.min,
     paddingHorizontal: 11,
     borderRadius: RADII.full,
     borderWidth: 1,
@@ -581,7 +579,7 @@ const styles = StyleSheet.create({
   },
   price: {
     fontFamily: FONTS.headlineExtraBold,
-    fontSize: 18,
+    fontSize: 19,
     letterSpacing: -0.3,
     fontVariant: ['tabular-nums'],
   },

@@ -1,19 +1,28 @@
+import { useRef } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { MaterialIcons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { usePosStore } from '../store/usePosStore';
 import { useTheme } from '../theme/ThemeProvider';
-import { FONTS, RADII, SPACING } from '../theme/tokens';
+import { FONTS, RADII, SPACING, getElevationStyle } from '../theme/tokens';
+import MotionSurface from './motion/MotionSurface';
 
 export default function ToastBanner() {
   const toastMessage = usePosStore((s) => s.toastMessage);
-  const { colors } = useTheme();
+  const { colors, isDark } = useTheme();
   const insets = useSafeAreaInsets();
+  const lastMessageRef = useRef('');
 
-  if (!toastMessage) return null;
+  if (toastMessage) {
+    lastMessageRef.current = toastMessage;
+  }
+
+  const displayMessage = toastMessage || lastMessageRef.current;
 
   return (
-    <View
+    <MotionSurface
+      visible={Boolean(toastMessage)}
+      variant="fadeSlideIn"
       pointerEvents="none"
       style={[
         styles.wrapper,
@@ -26,6 +35,7 @@ export default function ToastBanner() {
         accessibilityLiveRegion="polite"
         style={[
           styles.pill,
+          getElevationStyle('toast', isDark),
           { backgroundColor: colors.inverseSurface },
         ]}
       >
@@ -34,10 +44,10 @@ export default function ToastBanner() {
           numberOfLines={2}
           style={[styles.text, { color: colors.inverseOnSurface }]}
         >
-          {toastMessage}
+          {displayMessage}
         </Text>
       </View>
-    </View>
+    </MotionSurface>
   );
 }
 
@@ -57,11 +67,6 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
     borderRadius: RADII.full,
     maxWidth: 420,
-    shadowColor: '#0F2638',
-    shadowOffset: { width: 0, height: 8 },
-    shadowOpacity: 0.22,
-    shadowRadius: 18,
-    elevation: 8,
   },
   text: {
     fontFamily: FONTS.bodySemiBold,

@@ -7,22 +7,31 @@ import {
   StyleSheet,
   Text,
   View,
+  useWindowDimensions,
 } from 'react-native';
 import { MaterialIcons } from '@expo/vector-icons';
 import { Link, router, useLocalSearchParams } from 'expo-router';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import Button from '../components/Button';
 import Input from '../components/Input';
 import Logo from '../components/Logo';
 import ThemeToggle from '../components/ThemeToggle';
 import { useAuthStore } from '../store/useAuthStore';
 import { useTheme } from '../theme/ThemeProvider';
-import { FONTS, RADII, SPACING } from '../theme/tokens';
+import { FONTS, RADII, SPACING, TYPOGRAPHY } from '../theme/tokens';
+import {
+  validateEmail,
+  validateLoginForm,
+  validatePassword,
+} from '../utils/authValidation';
 
 export default function LoginScreen() {
+  const { width } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
   const { colors, isDark } = useTheme();
   const params = useLocalSearchParams();
   const login = useAuthStore((s) => s.login);
+  const cardPadding = width >= 480 ? SPACING.xl : SPACING.lg;
 
   const isAccountVerified = params.verified === 'true';
   const isPasswordReset = params.reset === 'true';
@@ -49,16 +58,20 @@ export default function LoginScreen() {
   const [password, setPassword] = useState('');
   const [status, setStatus] = useState(null);
   const [fieldErrors, setFieldErrors] = useState({});
+  const [touched, setTouched] = useState({});
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  const clearFieldError = (field) => {
-    if (fieldErrors[field]) {
-      setFieldErrors((prev) => {
+  const setFieldError = (field, message) => {
+    setFieldErrors((prev) => {
+      if (!message) {
+        if (!prev[field]) return prev;
         const next = { ...prev };
         delete next[field];
         return next;
-      });
-    }
+      }
+      if (prev[field] === message) return prev;
+      return { ...prev, [field]: message };
+    });
   };
 
   const handleSubmit = async () => {
@@ -66,17 +79,16 @@ export default function LoginScreen() {
 
     setShowNotice(false);
     setStatus(null);
-    setFieldErrors({});
+    setTouched({ email: true, password: true });
 
-    const trimmedEmail = email.trim();
-    const localErrors = {};
-    if (!trimmedEmail) localErrors.email = 'El correo es requerido';
-    if (!password) localErrors.password = 'La contraseña es requerida';
+    const localErrors = validateLoginForm({ email, password });
     if (Object.keys(localErrors).length > 0) {
       setFieldErrors(localErrors);
       return;
     }
 
+    const trimmedEmail = email.trim();
+    setFieldErrors({});
     setIsSubmitting(true);
     try {
       await login({ email: trimmedEmail, password });
@@ -122,7 +134,7 @@ export default function LoginScreen() {
 
   return (
     <SafeAreaView style={[styles.safe, { backgroundColor: colors.surface }]}>
-      <View style={styles.topRight}>
+      <View style={[styles.topRight, { top: insets.top + SPACING.sm }]}>
         <ThemeToggle />
       </View>
 
@@ -142,6 +154,7 @@ export default function LoginScreen() {
               style={[
                 styles.card,
                 {
+                  padding: cardPadding,
                   backgroundColor: isDark
                     ? colors.surfaceContainerLow
                     : colors.surfaceContainerLowest,
@@ -188,7 +201,13 @@ export default function LoginScreen() {
                   onChangeText={(text) => {
                     setEmail(text);
                     if (status) setStatus(null);
-                    clearFieldError('email');
+                    if (touched.email || fieldErrors.email) {
+                      setFieldError('email', validateEmail(text));
+                    }
+                  }}
+                  onBlur={() => {
+                    setTouched((prev) => ({ ...prev, email: true }));
+                    setFieldError('email', validateEmail(email));
                   }}
                   placeholder="nombre@turbopos.mx"
                   icon="mail"
@@ -205,7 +224,13 @@ export default function LoginScreen() {
                   onChangeText={(text) => {
                     setPassword(text);
                     if (status) setStatus(null);
-                    clearFieldError('password');
+                    if (touched.password || fieldErrors.password) {
+                      setFieldError('password', validatePassword(text));
+                    }
+                  }}
+                  onBlur={() => {
+                    setTouched((prev) => ({ ...prev, password: true }));
+                    setFieldError('password', validatePassword(password));
                   }}
                   placeholder="Ingresa tu contraseña"
                   icon="lock"
@@ -319,7 +344,6 @@ const styles = StyleSheet.create({
   },
   topRight: {
     position: 'absolute',
-    top: 52,
     right: SPACING.pageMargin,
     zIndex: 10,
   },
@@ -332,7 +356,7 @@ const styles = StyleSheet.create({
   },
   container: {
     width: '100%',
-    maxWidth: 440,
+    maxWidth: 448,
     gap: SPACING.lg,
   },
   card: {
@@ -345,10 +369,7 @@ const styles = StyleSheet.create({
     gap: SPACING.xs,
   },
   heading: {
-    fontFamily: FONTS.headlineBold,
-    fontSize: 28,
-    lineHeight: 34,
-    letterSpacing: -0.25,
+    ...TYPOGRAPHY.headlineLg,
   },
   lead: {
     fontFamily: FONTS.bodyRegular,

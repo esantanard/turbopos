@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react';
 import {
-  ActivityIndicator,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -8,23 +7,34 @@ import {
   StyleSheet,
   Text,
   View,
+  useWindowDimensions,
 } from 'react-native';
 import { MaterialIcons } from '@expo/vector-icons';
 import { Link, router, useLocalSearchParams } from 'expo-router';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import Button from '../components/Button';
 import Input from '../components/Input';
 import Logo from '../components/Logo';
+import PasswordChecklist from '../components/PasswordChecklist';
+import PulseCircle from '../components/motion/PulseCircle';
 import ThemeToggle from '../components/ThemeToggle';
 import {
   resetPasswordRequest,
   verifyRecoverTokenRequest,
 } from '../services/auth.service';
 import { useTheme } from '../theme/ThemeProvider';
-import { FONTS, RADII, SPACING } from '../theme/tokens';
+import { RADII, SPACING, TYPOGRAPHY } from '../theme/tokens';
+import {
+  validateConfirmPassword,
+  validatePassword,
+  validateResetPasswordForm,
+} from '../utils/authValidation';
 
 export default function ResetPasswordScreen() {
+  const { width } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
   const { colors, isDark } = useTheme();
+  const cardPadding = width >= 480 ? SPACING.xl : SPACING.lg;
   const params = useLocalSearchParams();
   const token = typeof params.token === 'string' ? params.token.trim() : '';
 
@@ -32,7 +42,22 @@ export default function ResetPasswordScreen() {
   const [confirmPassword, setConfirmPassword] = useState('');
   const [status, setStatus] = useState(null);
   const [fieldErrors, setFieldErrors] = useState({});
+  const [touched, setTouched] = useState({});
+  const [passwordFocused, setPasswordFocused] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
+
+  const setFieldError = (field, message) => {
+    setFieldErrors((prev) => {
+      if (!message) {
+        if (!prev[field]) return prev;
+        const next = { ...prev };
+        delete next[field];
+        return next;
+      }
+      if (prev[field] === message) return prev;
+      return { ...prev, [field]: message };
+    });
+  };
   const [tokenState, setTokenState] = useState(
     token
       ? { status: 'checking', error: '' }
@@ -69,20 +94,15 @@ export default function ResetPasswordScreen() {
   const handleSubmit = async () => {
     if (isSubmitting) return;
     setStatus(null);
-    setFieldErrors({});
+    setTouched({ password: true, confirmPassword: true });
 
-    const localErrors = {};
-    if (!password || password.length < 8) {
-      localErrors.password = 'La contraseña debe tener al menos 8 caracteres.';
-    }
-    if (password !== confirmPassword) {
-      localErrors.confirmPassword = 'Las contraseñas no coinciden.';
-    }
+    const localErrors = validateResetPasswordForm({ password, confirmPassword });
     if (Object.keys(localErrors).length > 0) {
       setFieldErrors(localErrors);
       return;
     }
 
+    setFieldErrors({});
     setIsSubmitting(true);
     try {
       const data = await resetPasswordRequest({
@@ -115,7 +135,7 @@ export default function ResetPasswordScreen() {
 
   return (
     <SafeAreaView style={[styles.safe, { backgroundColor: colors.surface }]}>
-      <View style={styles.topRight}>
+      <View style={[styles.topRight, { top: insets.top + SPACING.sm }]}>
         <ThemeToggle />
       </View>
 
@@ -135,6 +155,7 @@ export default function ResetPasswordScreen() {
               style={[
                 styles.card,
                 {
+                  padding: cardPadding,
                   backgroundColor: isDark
                     ? colors.surfaceContainerLow
                     : colors.surfaceContainerLowest,
@@ -144,14 +165,18 @@ export default function ResetPasswordScreen() {
             >
               {tokenState.status === 'checking' && (
                 <View style={styles.centerBox}>
-                  <View
+                  <PulseCircle
                     style={[
                       styles.iconCircle,
                       { backgroundColor: colors.secondaryContainer },
                     ]}
                   >
-                    <ActivityIndicator size="small" color={colors.primary} />
-                  </View>
+                    <MaterialIcons
+                      name="lock-reset"
+                      size={32}
+                      color={colors.onSecondaryContainer}
+                    />
+                  </PulseCircle>
                   <Text style={[styles.headingCenter, { color: colors.onSurface }]}>
                     Verificando enlace...
                   </Text>
@@ -222,14 +247,38 @@ export default function ResetPasswordScreen() {
                       onChangeText={(text) => {
                         setPassword(text);
                         setStatus(null);
-                        setFieldErrors((prev) => ({ ...prev, password: '' }));
+                        if (touched.password || fieldErrors.password) {
+                          setFieldError('password', validatePassword(text));
+                        }
+                        if (
+                          touched.confirmPassword ||
+                          fieldErrors.confirmPassword ||
+                          confirmPassword
+                        ) {
+                          setFieldError(
+                            'confirmPassword',
+                            validateConfirmPassword(confirmPassword, text),
+                          );
+                        }
+                      }}
+                      onFocus={() => setPasswordFocused(true)}
+                      onBlur={() => {
+                        setPasswordFocused(false);
+                        setTouched((prev) => ({ ...prev, password: true }));
+                        setFieldError('password', validatePassword(password));
                       }}
                       placeholder="Mínimo 8 caracteres"
                       icon="lock"
                       secureTextEntry
                       editable={!isSubmitting}
                       error={fieldErrors.password}
-                      helperText="8+ caracteres con mayúscula, minúscula, número y símbolo."
+                    />
+
+                    <PasswordChecklist
+                      password={password}
+                      visible={
+                        passwordFocused || Boolean(password) || Boolean(touched.password)
+                      }
                     />
 
                     <Input
@@ -238,7 +287,19 @@ export default function ResetPasswordScreen() {
                       onChangeText={(text) => {
                         setConfirmPassword(text);
                         setStatus(null);
-                        setFieldErrors((prev) => ({ ...prev, confirmPassword: '' }));
+                        if (touched.confirmPassword || fieldErrors.confirmPassword) {
+                          setFieldError(
+                            'confirmPassword',
+                            validateConfirmPassword(text, password),
+                          );
+                        }
+                      }}
+                      onBlur={() => {
+                        setTouched((prev) => ({ ...prev, confirmPassword: true }));
+                        setFieldError(
+                          'confirmPassword',
+                          validateConfirmPassword(confirmPassword, password),
+                        );
                       }}
                       placeholder="Repite la nueva contraseña"
                       icon="lock-outline"
@@ -286,6 +347,14 @@ export default function ResetPasswordScreen() {
                       { borderTopColor: colors.outlineVariant },
                     ]}
                   >
+                    <Text
+                      style={[
+                        styles.footerLabel,
+                        { color: colors.onSurfaceVariant },
+                      ]}
+                    >
+                      ¿Recordaste tu contraseña?
+                    </Text>
                     <Link href="/login" asChild>
                       <Pressable hitSlop={8}>
                         <Text style={[styles.linkText, { color: colors.primary }]}>
@@ -309,7 +378,6 @@ const styles = StyleSheet.create({
   flex: { flex: 1 },
   topRight: {
     position: 'absolute',
-    top: 52,
     right: SPACING.pageMargin,
     zIndex: 10,
   },
@@ -322,7 +390,7 @@ const styles = StyleSheet.create({
   },
   container: {
     width: '100%',
-    maxWidth: 440,
+    maxWidth: 448,
     gap: SPACING.lg,
   },
   card: {
@@ -333,14 +401,10 @@ const styles = StyleSheet.create({
   },
   headingGroup: { gap: SPACING.xs },
   heading: {
-    fontFamily: FONTS.headlineBold,
-    fontSize: 26,
-    lineHeight: 32,
+    ...TYPOGRAPHY.headlineLg,
   },
   lead: {
-    fontFamily: FONTS.bodyRegular,
-    fontSize: 14,
-    lineHeight: 20,
+    ...TYPOGRAPHY.bodyMd,
   },
   form: { gap: SPACING.md },
   centerBox: {
@@ -356,14 +420,11 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   headingCenter: {
-    fontFamily: FONTS.headlineBold,
-    fontSize: 24,
+    ...TYPOGRAPHY.headlineLg,
     textAlign: 'center',
   },
   leadCenter: {
-    fontFamily: FONTS.bodyRegular,
-    fontSize: 14,
-    lineHeight: 20,
+    ...TYPOGRAPHY.bodyMd,
     textAlign: 'center',
   },
   banner: {
@@ -372,17 +433,21 @@ const styles = StyleSheet.create({
     borderRadius: RADII.md,
   },
   bannerText: {
-    fontFamily: FONTS.bodyRegular,
-    fontSize: 14,
-    lineHeight: 20,
+    ...TYPOGRAPHY.bodyMd,
   },
   footer: {
     paddingTop: SPACING.md,
     borderTopWidth: 1,
+    flexDirection: 'row',
+    flexWrap: 'wrap',
     alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+  },
+  footerLabel: {
+    ...TYPOGRAPHY.bodyMd,
   },
   linkText: {
-    fontFamily: FONTS.bodySemiBold,
-    fontSize: 14,
+    ...TYPOGRAPHY.labelLg,
   },
 });

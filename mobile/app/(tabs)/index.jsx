@@ -1,18 +1,26 @@
-import { useMemo } from 'react';
-import { Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { useMemo, useRef } from 'react';
+import { StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { MaterialIcons } from '@expo/vector-icons';
 import { router } from 'expo-router';
+import MotionSurface from '../../components/motion/MotionSurface';
+import PressableScale from '../../components/motion/PressableScale';
 import CatalogPane from '../../components/pos/CatalogPane';
 import TicketPanel from '../../components/pos/TicketPanel';
 import { formatCurrency, formatFolio } from '../../data/posCatalog';
 import { usePosStore } from '../../store/usePosStore';
 import { useTheme } from '../../theme/ThemeProvider';
-import { FONTS, RADII, SPACING } from '../../theme/tokens';
+import {
+  FONTS,
+  MOTION,
+  RADII,
+  SPACING,
+  getElevationStyle,
+} from '../../theme/tokens';
 
 export default function CobroScreen() {
   const { width } = useWindowDimensions();
   const isTablet = width >= 840;
-  const { colors } = useTheme();
+  const { colors, isDark } = useTheme();
 
   const products = usePosStore((s) => s.products);
   const cart = usePosStore((s) => s.cart);
@@ -31,6 +39,12 @@ export default function CobroScreen() {
     return { total, pieces };
   }, [cart, products]);
 
+  const lastSummaryRef = useRef(summary);
+  if (summary.pieces > 0) {
+    lastSummaryRef.current = summary;
+  }
+  const displayedSummary = summary.pieces > 0 ? summary : lastSummaryRef.current;
+
   if (isTablet) {
     return (
       <View style={[styles.tabletRoot, { backgroundColor: colors.surface }]}>
@@ -48,56 +62,63 @@ export default function CobroScreen() {
     <View style={[styles.phoneRoot, { backgroundColor: colors.surface }]}>
       <CatalogPane columns={2} bottomPadding={summary.pieces > 0 ? 84 : 18} />
 
-      {summary.pieces > 0 && (
-        <View style={styles.floatingWrap}>
-          <Pressable
-            onPress={() => router.push('/(tabs)/ticket')}
-            accessibilityRole="button"
-            accessibilityLabel={`Ver ticket ${formatFolio(nextFolioNum)}, ${summary.pieces} piezas, ${formatCurrency(summary.total)}`}
-            style={({ pressed }) => [
-              styles.floatingBar,
-              {
-                backgroundColor: colors.primary,
-                transform: [{ scale: pressed ? 0.985 : 1 }],
-              },
-            ]}
-          >
-            <View style={styles.floatingLeft}>
-              <View style={styles.floatingBadge}>
-                <Text
-                  style={[styles.floatingBadgeText, { color: colors.onPrimary }]}
-                >
-                  {summary.pieces}
-                </Text>
-              </View>
-              <View>
-                <Text style={[styles.floatingTitle, { color: colors.onPrimary }]}>
-                  Ver ticket {formatFolio(nextFolioNum)}
-                </Text>
-                <Text
-                  style={[
-                    styles.floatingSubtitle,
-                    { color: colors.onPrimaryContainer },
-                  ]}
-                >
-                  {summary.pieces} {summary.pieces === 1 ? 'pieza' : 'piezas'}
-                </Text>
-              </View>
-            </View>
-
-            <View style={styles.floatingRight}>
-              <Text style={[styles.floatingTotal, { color: colors.onPrimary }]}>
-                {formatCurrency(summary.total)}
+      <MotionSurface
+        visible={summary.pieces > 0}
+        variant="fadeSlideIn"
+        style={styles.floatingWrap}
+      >
+        <PressableScale
+          scaleTo={MOTION.pressScale.subtle}
+          onPress={() => router.push('/(tabs)/ticket')}
+          accessibilityRole="button"
+          accessibilityLabel={`Ver ticket ${formatFolio(nextFolioNum)}, ${displayedSummary.pieces} piezas, ${formatCurrency(displayedSummary.total)}`}
+          style={[
+            styles.floatingBar,
+            getElevationStyle('toast', isDark),
+            { backgroundColor: colors.primary },
+          ]}
+        >
+          <View style={styles.floatingLeft}>
+            <View
+              style={[
+                styles.floatingBadge,
+                { backgroundColor: colors.badgeOnPrimaryBg },
+              ]}
+            >
+              <Text
+                style={[styles.floatingBadgeText, { color: colors.onPrimary }]}
+              >
+                {displayedSummary.pieces}
               </Text>
-              <MaterialIcons
-                name="arrow-forward"
-                size={20}
-                color={colors.onPrimary}
-              />
             </View>
-          </Pressable>
-        </View>
-      )}
+            <View>
+              <Text style={[styles.floatingTitle, { color: colors.onPrimary }]}>
+                Ver ticket {formatFolio(nextFolioNum)}
+              </Text>
+              <Text
+                style={[
+                  styles.floatingSubtitle,
+                  { color: colors.onPrimaryContainer },
+                ]}
+              >
+                {displayedSummary.pieces}{' '}
+                {displayedSummary.pieces === 1 ? 'pieza' : 'piezas'}
+              </Text>
+            </View>
+          </View>
+
+          <View style={styles.floatingRight}>
+            <Text style={[styles.floatingTotal, { color: colors.onPrimary }]}>
+              {formatCurrency(displayedSummary.total)}
+            </Text>
+            <MaterialIcons
+              name="arrow-forward"
+              size={20}
+              color={colors.onPrimary}
+            />
+          </View>
+        </PressableScale>
+      </MotionSurface>
     </View>
   );
 }
@@ -139,11 +160,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: 10,
-    shadowColor: '#0F2638',
-    shadowOffset: { width: 0, height: 8 },
-    shadowOpacity: 0.22,
-    shadowRadius: 16,
-    elevation: 6,
   },
   floatingLeft: {
     flexDirection: 'row',
@@ -155,7 +171,6 @@ const styles = StyleSheet.create({
     height: 28,
     paddingHorizontal: 8,
     borderRadius: RADII.full,
-    backgroundColor: 'rgba(255,255,255,0.2)',
     alignItems: 'center',
     justifyContent: 'center',
   },

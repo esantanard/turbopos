@@ -7,21 +7,34 @@ import {
   StyleSheet,
   Text,
   View,
+  useWindowDimensions,
 } from 'react-native';
-import { MaterialIcons } from '@expo/vector-icons';
 import { Link, router } from 'expo-router';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import Button from '../components/Button';
 import Input from '../components/Input';
 import Logo from '../components/Logo';
+import PasswordChecklist from '../components/PasswordChecklist';
 import ThemeToggle from '../components/ThemeToggle';
 import { registerRequest } from '../services/auth.service';
 import { useTheme } from '../theme/ThemeProvider';
-import { FONTS, RADII, SPACING } from '../theme/tokens';
-import { formatTaxId, MAX_TAX_ID_LENGTH } from '../utils/taxId';
+import { FONTS, RADII, SPACING, TYPOGRAPHY } from '../theme/tokens';
+import {
+  validateCompanyName,
+  validateConfirmPassword,
+  validateEmail,
+  validateName,
+  validatePassword,
+  validateRegisterForm,
+  validateTaxId,
+} from '../utils/authValidation';
+import { formatTaxId, MAX_TAX_ID_LENGTH, normalizeTaxId } from '../utils/taxId';
 
 export default function RegisterScreen() {
+  const { width } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
   const { colors, isDark } = useTheme();
+  const cardPadding = width >= 480 ? SPACING.xl : SPACING.lg;
 
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
@@ -30,61 +43,81 @@ export default function RegisterScreen() {
   const [companyName, setCompanyName] = useState('');
   const [taxId, setTaxId] = useState('');
   const [fieldErrors, setFieldErrors] = useState({});
+  const [touched, setTouched] = useState({});
+  const [passwordFocused, setPasswordFocused] = useState(false);
   const [status, setStatus] = useState(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [registeredEmail, setRegisteredEmail] = useState('');
 
-  const clearFieldError = (field) => {
-    if (fieldErrors[field]) {
-      setFieldErrors((prev) => {
+  const setFieldError = (field, message) => {
+    setFieldErrors((prev) => {
+      if (!message) {
+        if (!prev[field]) return prev;
         const next = { ...prev };
         delete next[field];
         return next;
-      });
-    }
+      }
+      if (prev[field] === message) return prev;
+      return { ...prev, [field]: message };
+    });
   };
 
   const handleSubmit = async () => {
     if (isSubmitting) return;
 
     setStatus(null);
-    setFieldErrors({});
+    setTouched({
+      name: true,
+      email: true,
+      password: true,
+      confirmPassword: true,
+      companyName: true,
+      taxId: true,
+    });
 
-    const trimmedName = name.trim();
-    const trimmedEmail = email.trim();
-    const localErrors = {};
-
-    if (!trimmedName || trimmedName.length < 3) {
-      localErrors.name = 'El nombre debe contener al menos 3 caracteres';
-    }
-    if (!trimmedEmail) {
-      localErrors.email = 'El correo es requerido';
-    }
-    if (!password) {
-      localErrors.password = 'La contraseña es requerida';
-    }
-    if (password !== confirmPassword) {
-      localErrors.confirmPassword = 'Las contraseñas no coinciden';
-    }
-
+    const localErrors = validateRegisterForm({
+      name,
+      email,
+      password,
+      confirmPassword,
+      companyName,
+      taxId,
+    });
     if (Object.keys(localErrors).length > 0) {
       setFieldErrors(localErrors);
       return;
     }
 
+    const trimmedName = name.trim();
+    const trimmedEmail = email.trim();
+    setFieldErrors({});
     setIsSubmitting(true);
     try {
       const trimmedCompanyName = companyName.trim();
-      const trimmedTaxId = taxId.trim();
-      await registerRequest({
+      const cleanedTaxId = normalizeTaxId(taxId);
+      const data = await registerRequest({
         name: trimmedName,
         email: trimmedEmail,
         password,
         confirmPassword,
         ...(trimmedCompanyName ? { companyName: trimmedCompanyName } : {}),
-        ...(trimmedTaxId ? { taxId: trimmedTaxId } : {}),
+        ...(cleanedTaxId ? { taxId: cleanedTaxId } : {}),
       });
-      setRegisteredEmail(trimmedEmail);
+      setName('');
+      setEmail('');
+      setPassword('');
+      setConfirmPassword('');
+      setCompanyName('');
+      setTaxId('');
+      setTouched({});
+      setPasswordFocused(false);
+      setFieldErrors({});
+      setStatus({
+        type: 'success',
+        email: trimmedEmail,
+        message: data?.message
+          ? `${data.message}. Revisa tu correo electrónico para confirmar tu cuenta.`
+          : 'Cuenta creada correctamente. Revisa tu correo electrónico para confirmar tu cuenta.',
+      });
     } catch (error) {
       if (error?.errors && typeof error.errors === 'object' && !Array.isArray(error.errors)) {
         setFieldErrors(error.errors);
@@ -108,7 +141,7 @@ export default function RegisterScreen() {
 
   return (
     <SafeAreaView style={[styles.safe, { backgroundColor: colors.surface }]}>
-      <View style={styles.topRight}>
+      <View style={[styles.topRight, { top: insets.top + SPACING.sm }]}>
         <ThemeToggle />
       </View>
 
@@ -128,6 +161,7 @@ export default function RegisterScreen() {
               style={[
                 styles.card,
                 {
+                  padding: cardPadding,
                   backgroundColor: isDark
                     ? colors.surfaceContainerLow
                     : colors.surfaceContainerLowest,
@@ -135,224 +169,266 @@ export default function RegisterScreen() {
                 },
               ]}
             >
-              {registeredEmail ? (
-                <View style={styles.successBox}>
+              <View style={styles.headingGroup}>
+                <Text style={[styles.heading, { color: colors.onSurface }]}>
+                  Crear cuenta
+                </Text>
+                <Text style={[styles.lead, { color: colors.onSurfaceVariant }]}>
+                  Registra un nuevo usuario para operar cobros y cortes en tienda.
+                </Text>
+              </View>
+
+              <View style={styles.form}>
+                <Input
+                  label="Nombre completo"
+                  value={name}
+                  onChangeText={(text) => {
+                    setName(text);
+                    if (status) setStatus(null);
+                    if (touched.name || fieldErrors.name) {
+                      setFieldError('name', validateName(text));
+                    }
+                  }}
+                  onBlur={() => {
+                    setTouched((prev) => ({ ...prev, name: true }));
+                    setFieldError('name', validateName(name));
+                  }}
+                  placeholder="Ej. Sofía Hernández"
+                  icon="person"
+                  autoCapitalize="words"
+                  editable={!isSubmitting}
+                  error={fieldErrors.name}
+                />
+
+                <Input
+                  label="Correo electrónico"
+                  value={email}
+                  onChangeText={(text) => {
+                    setEmail(text);
+                    if (status) setStatus(null);
+                    if (touched.email || fieldErrors.email) {
+                      setFieldError('email', validateEmail(text));
+                    }
+                  }}
+                  onBlur={() => {
+                    setTouched((prev) => ({ ...prev, email: true }));
+                    setFieldError('email', validateEmail(email));
+                  }}
+                  placeholder="sofia.h@turbopos.mx"
+                  icon="mail"
+                  keyboardType="email-address"
+                  autoComplete="email"
+                  editable={!isSubmitting}
+                  error={fieldErrors.email}
+                />
+
+                <Input
+                  label="Contraseña"
+                  value={password}
+                  onChangeText={(text) => {
+                    setPassword(text);
+                    if (status) setStatus(null);
+                    if (touched.password || fieldErrors.password) {
+                      setFieldError('password', validatePassword(text));
+                    }
+                    if (
+                      touched.confirmPassword ||
+                      fieldErrors.confirmPassword ||
+                      confirmPassword
+                    ) {
+                      setFieldError(
+                        'confirmPassword',
+                        validateConfirmPassword(confirmPassword, text),
+                      );
+                    }
+                  }}
+                  onFocus={() => setPasswordFocused(true)}
+                  onBlur={() => {
+                    setPasswordFocused(false);
+                    setTouched((prev) => ({ ...prev, password: true }));
+                    setFieldError('password', validatePassword(password));
+                  }}
+                  placeholder="Mínimo 8 caracteres"
+                  icon="lock"
+                  secureTextEntry
+                  editable={!isSubmitting}
+                  error={fieldErrors.password}
+                />
+
+                <PasswordChecklist
+                  password={password}
+                  visible={passwordFocused || Boolean(password) || Boolean(touched.password)}
+                />
+
+                <Input
+                  label="Confirmar contraseña"
+                  value={confirmPassword}
+                  onChangeText={(text) => {
+                    setConfirmPassword(text);
+                    if (status) setStatus(null);
+                    if (touched.confirmPassword || fieldErrors.confirmPassword) {
+                      setFieldError(
+                        'confirmPassword',
+                        validateConfirmPassword(text, password),
+                      );
+                    }
+                  }}
+                  onBlur={() => {
+                    setTouched((prev) => ({ ...prev, confirmPassword: true }));
+                    setFieldError(
+                      'confirmPassword',
+                      validateConfirmPassword(confirmPassword, password),
+                    );
+                  }}
+                  placeholder="Repite la contraseña"
+                  icon="lock-outline"
+                  secureTextEntry
+                  editable={!isSubmitting}
+                  error={fieldErrors.confirmPassword}
+                  returnKeyType="next"
+                />
+
+                <View
+                  style={[
+                    styles.optionalSection,
+                    { borderTopColor: colors.outlineVariant },
+                  ]}
+                >
+                  <Input
+                    label="Nombre de la empresa"
+                    optional
+                    value={companyName}
+                    onChangeText={(text) => {
+                      setCompanyName(text);
+                      if (status) setStatus(null);
+                      if (touched.companyName || fieldErrors.companyName) {
+                        setFieldError('companyName', validateCompanyName(text));
+                      }
+                    }}
+                    onBlur={() => {
+                      setTouched((prev) => ({ ...prev, companyName: true }));
+                      setFieldError('companyName', validateCompanyName(companyName));
+                    }}
+                    placeholder="Ej. Colmado La Esquina SRL"
+                    icon="business"
+                    autoCapitalize="words"
+                    maxLength={255}
+                    editable={!isSubmitting}
+                    error={fieldErrors.companyName}
+                    returnKeyType="next"
+                  />
+
+                  <Input
+                    label="RNC o cédula"
+                    optional
+                    value={taxId}
+                    onChangeText={(text) => {
+                      const formatted = formatTaxId(text);
+                      setTaxId(formatted);
+                      if (status) setStatus(null);
+                      if (touched.taxId || fieldErrors.taxId) {
+                        setFieldError('taxId', validateTaxId(formatted));
+                      }
+                    }}
+                    onBlur={() => {
+                      setTouched((prev) => ({ ...prev, taxId: true }));
+                      setFieldError('taxId', validateTaxId(taxId));
+                    }}
+                    placeholder="Ej. 131-12345-1 o 001-1234567-8"
+                    icon="badge"
+                    keyboardType="number-pad"
+                    maxLength={MAX_TAX_ID_LENGTH}
+                    editable={!isSubmitting}
+                    error={fieldErrors.taxId}
+                    returnKeyType="done"
+                    onSubmitEditing={handleSubmit}
+                  />
+                </View>
+
+                {status && (
                   <View
+                    accessibilityLiveRegion="polite"
                     style={[
-                      styles.successCircle,
-                      { backgroundColor: colors.successContainer },
+                      styles.banner,
+                      {
+                        backgroundColor:
+                          status.type === 'error'
+                            ? colors.errorContainer
+                            : colors.successContainer,
+                      },
                     ]}
                   >
-                    <MaterialIcons
-                      name="mark-email-read"
-                      size={32}
-                      color={colors.onSuccessContainer}
-                    />
-                  </View>
-                  <Text style={[styles.headingCenter, { color: colors.onSurface }]}>
-                    Revisa tu correo
-                  </Text>
-                  <Text
-                    style={[styles.leadCenter, { color: colors.onSurfaceVariant }]}
-                  >
-                    Enviamos un enlace de confirmación a{' '}
-                    <Text style={{ fontFamily: FONTS.bodySemiBold, color: colors.onSurface }}>
-                      {registeredEmail}
-                    </Text>
-                    . Confirma tu cuenta antes de iniciar sesión.
-                  </Text>
-                  <Button
-                    title="Ir a iniciar sesión"
-                    icon="login"
-                    onPress={() => router.replace('/login')}
-                    fullWidth
-                  />
-                  <Pressable
-                    onPress={() =>
-                      router.push({
-                        pathname: '/verify',
-                        params: { email: registeredEmail },
-                      })
-                    }
-                    hitSlop={8}
-                  >
-                    <Text style={[styles.linkText, { color: colors.primary }]}>
-                      ¿No llegó el correo? Reenviar enlace
-                    </Text>
-                  </Pressable>
-                </View>
-              ) : (
-                <>
-                  <View style={styles.headingGroup}>
-                    <Text style={[styles.heading, { color: colors.onSurface }]}>
-                      Crear cuenta
-                    </Text>
                     <Text
-                      style={[styles.lead, { color: colors.onSurfaceVariant }]}
-                    >
-                      Registra tu usuario para acceder al mostrador TurboPOS.
-                    </Text>
-                  </View>
-
-                  <View style={styles.form}>
-                    <Input
-                      label="Nombre completo"
-                      value={name}
-                      onChangeText={(text) => {
-                        setName(text);
-                        if (status) setStatus(null);
-                        clearFieldError('name');
-                      }}
-                      placeholder="Ej. Ana Martínez"
-                      icon="person"
-                      autoCapitalize="words"
-                      editable={!isSubmitting}
-                      error={fieldErrors.name}
-                    />
-
-                    <Input
-                      label="Correo electrónico"
-                      value={email}
-                      onChangeText={(text) => {
-                        setEmail(text);
-                        if (status) setStatus(null);
-                        clearFieldError('email');
-                      }}
-                      placeholder="nombre@turbopos.mx"
-                      icon="mail"
-                      keyboardType="email-address"
-                      autoComplete="email"
-                      editable={!isSubmitting}
-                      error={fieldErrors.email}
-                    />
-
-                    <Input
-                      label="Contraseña"
-                      value={password}
-                      onChangeText={(text) => {
-                        setPassword(text);
-                        if (status) setStatus(null);
-                        clearFieldError('password');
-                      }}
-                      placeholder="Mínimo 8 caracteres"
-                      icon="lock"
-                      secureTextEntry
-                      editable={!isSubmitting}
-                      error={fieldErrors.password}
-                      helperText="8+ caracteres con mayúscula, minúscula, número y símbolo."
-                    />
-
-                    <Input
-                      label="Confirmar contraseña"
-                      value={confirmPassword}
-                      onChangeText={(text) => {
-                        setConfirmPassword(text);
-                        if (status) setStatus(null);
-                        clearFieldError('confirmPassword');
-                      }}
-                      placeholder="Repite tu contraseña"
-                      icon="lock-outline"
-                      secureTextEntry
-                      editable={!isSubmitting}
-                      error={fieldErrors.confirmPassword}
-                      returnKeyType="next"
-                    />
-
-                    <View
                       style={[
-                        styles.optionalSection,
-                        { borderTopColor: colors.outlineVariant },
+                        styles.bannerText,
+                        {
+                          color:
+                            status.type === 'error'
+                              ? colors.onErrorContainer
+                              : colors.onSuccessContainer,
+                        },
                       ]}
                     >
-                      <Input
-                        label="Nombre de la empresa"
-                        optional
-                        value={companyName}
-                        onChangeText={(text) => {
-                          setCompanyName(text);
-                          if (status) setStatus(null);
-                          clearFieldError('companyName');
-                        }}
-                        placeholder="Ej. Colmado La Esquina SRL"
-                        icon="business"
-                        autoCapitalize="words"
-                        maxLength={255}
-                        editable={!isSubmitting}
-                        error={fieldErrors.companyName}
-                        returnKeyType="next"
-                      />
-
-                      <Input
-                        label="RNC o cédula"
-                        optional
-                        value={taxId}
-                        onChangeText={(text) => {
-                          setTaxId(formatTaxId(text));
-                          if (status) setStatus(null);
-                          clearFieldError('taxId');
-                        }}
-                        placeholder="Ej. 131-12345-1 o 001-1234567-8"
-                        icon="badge"
-                        keyboardType="number-pad"
-                        maxLength={MAX_TAX_ID_LENGTH}
-                        editable={!isSubmitting}
-                        error={fieldErrors.taxId}
-                        returnKeyType="done"
-                        onSubmitEditing={handleSubmit}
-                      />
-                    </View>
-
-                    {status && (
-                      <View
-                        style={[
-                          styles.banner,
-                          { backgroundColor: colors.errorContainer },
-                        ]}
-                      >
+                      {status.message}
+                    </Text>
+                    {status.type === 'success' && (
+                      <View style={styles.inlineLinkRow}>
                         <Text
                           style={[
                             styles.bannerText,
-                            { color: colors.onErrorContainer },
+                            { color: colors.onSuccessContainer },
                           ]}
                         >
-                          {status.message}
+                          ¿No te llegó el correo?{' '}
                         </Text>
+                        <Pressable
+                          onPress={() =>
+                            router.push({
+                              pathname: '/verify',
+                              params: { email: status.email },
+                            })
+                          }
+                          hitSlop={6}
+                        >
+                          <Text
+                            style={[
+                              styles.bannerLink,
+                              { color: colors.onSuccessContainer },
+                            ]}
+                          >
+                            Reenviar verificación
+                          </Text>
+                        </Pressable>
                       </View>
                     )}
-
-                    <Button
-                      title={isSubmitting ? 'Creando cuenta...' : 'Crear cuenta'}
-                      icon="person-add"
-                      loading={isSubmitting}
-                      onPress={handleSubmit}
-                      fullWidth
-                    />
                   </View>
+                )}
 
-                  <View
-                    style={[
-                      styles.footer,
-                      { borderTopColor: colors.outlineVariant },
-                    ]}
-                  >
-                    <Text
-                      style={[
-                        styles.footerLabel,
-                        { color: colors.onSurfaceVariant },
-                      ]}
-                    >
-                      ¿Ya tienes cuenta?
+                <Button
+                  title={isSubmitting ? 'Creando cuenta...' : 'Crear cuenta'}
+                  icon="person-add"
+                  loading={isSubmitting}
+                  onPress={handleSubmit}
+                  fullWidth
+                />
+              </View>
+
+              <View
+                style={[styles.footer, { borderTopColor: colors.outlineVariant }]}
+              >
+                <Text
+                  style={[styles.footerLabel, { color: colors.onSurfaceVariant }]}
+                >
+                  ¿Ya tienes cuenta?
+                </Text>
+                <Link href="/login" asChild>
+                  <Pressable hitSlop={8}>
+                    <Text style={[styles.linkText, { color: colors.primary }]}>
+                      Iniciar sesión
                     </Text>
-                    <Link href="/login" asChild>
-                      <Pressable hitSlop={8}>
-                        <Text style={[styles.linkText, { color: colors.primary }]}>
-                          Iniciar sesión
-                        </Text>
-                      </Pressable>
-                    </Link>
-                  </View>
-                </>
-              )}
+                  </Pressable>
+                </Link>
+              </View>
             </View>
           </View>
         </ScrollView>
@@ -366,7 +442,6 @@ const styles = StyleSheet.create({
   flex: { flex: 1 },
   topRight: {
     position: 'absolute',
-    top: 52,
     right: SPACING.pageMargin,
     zIndex: 10,
   },
@@ -379,7 +454,7 @@ const styles = StyleSheet.create({
   },
   container: {
     width: '100%',
-    maxWidth: 440,
+    maxWidth: 448,
     gap: SPACING.lg,
   },
   card: {
@@ -392,15 +467,10 @@ const styles = StyleSheet.create({
     gap: SPACING.xs,
   },
   heading: {
-    fontFamily: FONTS.headlineBold,
-    fontSize: 28,
-    lineHeight: 34,
-    letterSpacing: -0.25,
+    ...TYPOGRAPHY.headlineLg,
   },
   lead: {
-    fontFamily: FONTS.bodyRegular,
-    fontSize: 14,
-    lineHeight: 20,
+    ...TYPOGRAPHY.bodyMd,
   },
   form: {
     gap: SPACING.md,
@@ -414,11 +484,20 @@ const styles = StyleSheet.create({
     paddingHorizontal: SPACING.md,
     paddingVertical: 10,
     borderRadius: RADII.md,
+    gap: 4,
   },
   bannerText: {
-    fontFamily: FONTS.bodyRegular,
+    ...TYPOGRAPHY.bodyMd,
+  },
+  inlineLinkRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+  },
+  bannerLink: {
+    fontFamily: FONTS.bodySemiBold,
     fontSize: 14,
-    lineHeight: 20,
+    textDecorationLine: 'underline',
   },
   footer: {
     paddingTop: SPACING.md,
@@ -429,34 +508,9 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   footerLabel: {
-    fontFamily: FONTS.bodyRegular,
-    fontSize: 14,
+    ...TYPOGRAPHY.bodyMd,
   },
   linkText: {
-    fontFamily: FONTS.bodySemiBold,
-    fontSize: 14,
-  },
-  successBox: {
-    alignItems: 'center',
-    gap: SPACING.md,
-    paddingVertical: SPACING.sm,
-  },
-  successCircle: {
-    width: 64,
-    height: 64,
-    borderRadius: RADII.full,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  headingCenter: {
-    fontFamily: FONTS.headlineBold,
-    fontSize: 24,
-    textAlign: 'center',
-  },
-  leadCenter: {
-    fontFamily: FONTS.bodyRegular,
-    fontSize: 14,
-    lineHeight: 20,
-    textAlign: 'center',
+    ...TYPOGRAPHY.labelLg,
   },
 });

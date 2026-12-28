@@ -1,4 +1,5 @@
 import { api, normalizeApiError, refreshSessionTokens } from './api';
+import { normalizeTaxId } from '../utils/taxId';
 import { getAccessToken, getRefreshToken } from '../utils/tokens';
 
 /**
@@ -28,14 +29,14 @@ export async function registerRequest({
   taxId,
 }) {
   const trimmedCompanyName = typeof companyName === 'string' ? companyName.trim() : '';
-  const trimmedTaxId = typeof taxId === 'string' ? taxId.trim() : '';
+  const cleanedTaxId = typeof taxId === 'string' ? normalizeTaxId(taxId) : '';
   const payload = {
     name,
     email,
     password,
     confirmPassword,
     ...(trimmedCompanyName ? { companyName: trimmedCompanyName } : {}),
-    ...(trimmedTaxId ? { taxId: trimmedTaxId } : {}),
+    ...(cleanedTaxId ? { taxId: cleanedTaxId } : {}),
   };
 
   try {

@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Pressable,
   ScrollView,
   StyleSheet,
   Text,
@@ -9,6 +8,7 @@ import {
 } from 'react-native';
 import { MaterialIcons } from '@expo/vector-icons';
 import Button from '../../components/Button';
+import PressableScale from '../../components/motion/PressableScale';
 import {
   OPENING_FUND,
   WITHDRAWALS,
@@ -16,7 +16,14 @@ import {
 } from '../../data/posCatalog';
 import { computeShiftTotals, usePosStore } from '../../store/usePosStore';
 import { useTheme } from '../../theme/ThemeProvider';
-import { FONTS, RADII, SPACING } from '../../theme/tokens';
+import {
+  FONTS,
+  MOTION,
+  RADII,
+  SPACING,
+  TOUCH_TARGETS,
+  getElevationStyle,
+} from '../../theme/tokens';
 
 const DIFFERENCE_REASONS = ['Cambio pendiente', 'Gasto menor', 'Error de conteo'];
 
@@ -67,7 +74,10 @@ export default function CierreScreen() {
     if (!closeArmed) {
       setCloseArmed(true);
       if (timerRef.current) clearTimeout(timerRef.current);
-      timerRef.current = setTimeout(() => setCloseArmed(false), 3500);
+      timerRef.current = setTimeout(
+        () => setCloseArmed(false),
+        MOTION.duration.twoTapArm,
+      );
       return;
     }
     if (timerRef.current) clearTimeout(timerRef.current);
@@ -129,18 +139,22 @@ export default function CierreScreen() {
             ].map((mode) => {
               const active = countMode === mode.id;
               return (
-                <Pressable
+                <PressableScale
                   key={mode.id}
+                  scaleTo={MOTION.pressScale.default}
                   onPress={() => setCountMode(mode.id)}
                   accessibilityRole="tab"
                   accessibilityState={{ selected: active }}
                   style={[
                     styles.segBtn,
-                    active && {
-                      backgroundColor: isDark
-                        ? colors.surfaceContainerLow
-                        : colors.surfaceContainerLowest,
-                    },
+                    active && [
+                      getElevationStyle('segmentedActive', isDark),
+                      {
+                        backgroundColor: isDark
+                          ? colors.surfaceContainerLow
+                          : colors.surfaceContainerLowest,
+                      },
+                    ],
                   ]}
                 >
                   <Text
@@ -155,7 +169,7 @@ export default function CierreScreen() {
                   >
                     {mode.label}
                   </Text>
-                </Pressable>
+                </PressableScale>
               );
             })}
           </View>
@@ -197,7 +211,8 @@ export default function CierreScreen() {
                     </View>
 
                     <View style={styles.stepper}>
-                      <Pressable
+                      <PressableScale
+                        scaleTo={MOTION.pressScale.stepper}
                         disabled={denom.count === 0 || shiftClosed}
                         onPress={() =>
                           updateDenom(denom.id, Math.max(0, denom.count - 1))
@@ -216,9 +231,10 @@ export default function CierreScreen() {
                           size={18}
                           color={colors.onSurface}
                         />
-                      </Pressable>
+                      </PressableScale>
 
-                      <Pressable
+                      <PressableScale
+                        scaleTo={MOTION.pressScale.default}
                         disabled={shiftClosed}
                         onPress={() =>
                           openNumpad({
@@ -237,9 +253,10 @@ export default function CierreScreen() {
                         >
                           {denom.count}
                         </Text>
-                      </Pressable>
+                      </PressableScale>
 
-                      <Pressable
+                      <PressableScale
+                        scaleTo={MOTION.pressScale.stepper}
                         disabled={shiftClosed}
                         onPress={() => updateDenom(denom.id, denom.count + 1)}
                         style={[
@@ -256,7 +273,7 @@ export default function CierreScreen() {
                           size={18}
                           color={colors.onSurface}
                         />
-                      </Pressable>
+                      </PressableScale>
                     </View>
                   </View>
                 );
@@ -270,7 +287,8 @@ export default function CierreScreen() {
                 Toca el monto para ingresar el efectivo total contado en el
                 cajón usando el teclado numérico:
               </Text>
-              <Pressable
+              <PressableScale
+                scaleTo={MOTION.pressScale.subtle}
                 disabled={shiftClosed}
                 onPress={() =>
                   openNumpad({
@@ -301,7 +319,7 @@ export default function CierreScreen() {
                 <Text style={[styles.directAmount, { color: colors.primary }]}>
                   {formatCurrency(directCash)}
                 </Text>
-              </Pressable>
+              </PressableScale>
             </View>
           )}
         </View>
@@ -379,7 +397,7 @@ export default function CierreScreen() {
                 </View>
               </View>
               <Button
-                title="Reabrir"
+                title="Reabrir demo"
                 variant="secondary"
                 size="sm"
                 onPress={reopenDemo}
@@ -474,7 +492,8 @@ export default function CierreScreen() {
                   </Text>
                 </View>
 
-                <Pressable
+                <PressableScale
+                  scaleTo={MOTION.pressScale.default}
                   disabled={shiftClosed}
                   onPress={batch.onToggle}
                   style={[
@@ -513,7 +532,7 @@ export default function CierreScreen() {
                   >
                     {batch.verified ? 'Lote validado' : 'Validar lote'}
                   </Text>
-                </Pressable>
+                </PressableScale>
               </View>
             ))}
           </View>
@@ -555,8 +574,9 @@ export default function CierreScreen() {
                 {DIFFERENCE_REASONS.map((reason) => {
                   const active = selectedReason === reason;
                   return (
-                    <Pressable
+                    <PressableScale
                       key={reason}
+                      scaleTo={MOTION.pressScale.default}
                       disabled={shiftClosed}
                       onPress={() => setSelectedReason(active ? '' : reason)}
                       style={[
@@ -564,7 +584,7 @@ export default function CierreScreen() {
                         {
                           backgroundColor: active
                             ? colors.onSurface
-                            : 'rgba(255,255,255,0.45)',
+                            : colors.chipTranslucentBg,
                           borderColor: active ? colors.onSurface : bannerFg,
                         },
                       ]}
@@ -577,7 +597,7 @@ export default function CierreScreen() {
                       >
                         {reason}
                       </Text>
-                    </Pressable>
+                    </PressableScale>
                   );
                 })}
               </View>
@@ -593,7 +613,7 @@ export default function CierreScreen() {
           style={[styles.footer, { borderTopColor: colors.outlineVariant }]}
         >
           <Button
-            title="Exportar"
+            title="Exportar corte"
             icon="download"
             variant="secondary"
             onPress={() => showToast('Corte de caja exportado (vista demo).')}
@@ -756,7 +776,7 @@ const styles = StyleSheet.create({
   },
   directAmount: {
     fontFamily: FONTS.headlineExtraBold,
-    fontSize: 30,
+    fontSize: 32,
     fontVariant: ['tabular-nums'],
   },
   totalBar: {
@@ -774,7 +794,7 @@ const styles = StyleSheet.create({
   },
   totalBarAmount: {
     fontFamily: FONTS.headlineExtraBold,
-    fontSize: 24,
+    fontSize: 26,
     fontVariant: ['tabular-nums'],
   },
   reconcileBody: {
@@ -909,7 +929,7 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   reasonChip: {
-    minHeight: 40,
+    minHeight: TOUCH_TARGETS.min,
     paddingHorizontal: 12,
     borderRadius: RADII.full,
     borderWidth: 1,

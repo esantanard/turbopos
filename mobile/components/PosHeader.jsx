@@ -63,7 +63,7 @@ export default function PosHeader() {
       </View>
 
       <View style={styles.actions}>
-        <ThemeToggle />
+        <ThemeToggle iconOnly />
         <UserMenu shiftClosed={shiftClosed} registerLabel="Caja 01" />
       </View>
     </View>
@@ -118,7 +118,7 @@ const styles = StyleSheet.create({
   },
   shiftText: {
     flex: 1,
-    fontFamily: FONTS.bodySemiBold,
+    fontFamily: FONTS.bodyMedium,
     fontSize: 11.5,
     lineHeight: 15,
   },

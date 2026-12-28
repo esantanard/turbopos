@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react';
 import {
-  ActivityIndicator,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -8,29 +7,39 @@ import {
   StyleSheet,
   Text,
   View,
+  useWindowDimensions,
 } from 'react-native';
 import { MaterialIcons } from '@expo/vector-icons';
 import { Link, router, useLocalSearchParams } from 'expo-router';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import Button from '../components/Button';
 import Input from '../components/Input';
 import Logo from '../components/Logo';
+import PulseCircle from '../components/motion/PulseCircle';
 import ThemeToggle from '../components/ThemeToggle';
 import {
   resendVerificationRequest,
   verifyAccountRequest,
 } from '../services/auth.service';
 import { useTheme } from '../theme/ThemeProvider';
-import { FONTS, RADII, SPACING } from '../theme/tokens';
+import { RADII, SPACING, TYPOGRAPHY } from '../theme/tokens';
+import {
+  validateEmail,
+  validateVerifyEmailForm,
+} from '../utils/authValidation';
 
 export default function VerifyScreen() {
+  const { width } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
   const { colors, isDark } = useTheme();
+  const cardPadding = width >= 480 ? SPACING.xl : SPACING.lg;
   const params = useLocalSearchParams();
   const token = typeof params.token === 'string' ? params.token.trim() : '';
   const initialEmail = typeof params.email === 'string' ? params.email.trim() : '';
 
   const [email, setEmail] = useState(initialEmail);
   const [fieldError, setFieldError] = useState('');
+  const [touched, setTouched] = useState(false);
   const [verifyState, setVerifyState] = useState(
     token ? { status: 'checking', message: '' } : { status: 'idle', message: '' },
   );
@@ -93,18 +102,22 @@ export default function VerifyScreen() {
 
   const handleResendByEmail = async () => {
     if (isResending) return;
-    const trimmedEmail = email.trim();
-    if (!trimmedEmail) {
-      setFieldError('El correo es requerido');
+    setTouched(true);
+    setResendStatus(null);
+
+    const validationErrors = validateVerifyEmailForm({ email });
+    if (validationErrors.email) {
+      setFieldError(validationErrors.email);
       return;
     }
 
+    const trimmedEmail = email.trim();
     setFieldError('');
-    setResendStatus(null);
     setIsResending(true);
     try {
       const data = await resendVerificationRequest({ email: trimmedEmail });
       setEmail('');
+      setTouched(false);
       setResendStatus({
         type: 'success',
         message: data?.message
@@ -129,7 +142,7 @@ export default function VerifyScreen() {
 
   return (
     <SafeAreaView style={[styles.safe, { backgroundColor: colors.surface }]}>
-      <View style={styles.topRight}>
+      <View style={[styles.topRight, { top: insets.top + SPACING.sm }]}>
         <ThemeToggle />
       </View>
 
@@ -149,6 +162,7 @@ export default function VerifyScreen() {
               style={[
                 styles.card,
                 {
+                  padding: cardPadding,
                   backgroundColor: isDark
                     ? colors.surfaceContainerLow
                     : colors.surfaceContainerLowest,
@@ -205,8 +219,14 @@ export default function VerifyScreen() {
                       value={email}
                       onChangeText={(text) => {
                         setEmail(text);
-                        if (fieldError) setFieldError('');
                         if (resendStatus) setResendStatus(null);
+                        if (touched || fieldError) {
+                          setFieldError(validateEmail(text));
+                        }
+                      }}
+                      onBlur={() => {
+                        setTouched(true);
+                        setFieldError(validateEmail(email));
                       }}
                       placeholder="nombre@turbopos.mx"
                       icon="mail"
@@ -251,6 +271,7 @@ export default function VerifyScreen() {
                   <View
                     style={[
                       styles.footer,
+                      styles.fullWidth,
                       { borderTopColor: colors.outlineVariant },
                     ]}
                   >
@@ -261,18 +282,37 @@ export default function VerifyScreen() {
                         </Text>
                       </Pressable>
                     </Link>
+                    <Text
+                      style={[
+                        styles.footerDot,
+                        { color: colors.outlineVariant },
+                      ]}
+                    >
+                      ·
+                    </Text>
+                    <Link href="/register" asChild>
+                      <Pressable hitSlop={8}>
+                        <Text style={[styles.linkText, { color: colors.primary }]}>
+                          Crear una cuenta nueva
+                        </Text>
+                      </Pressable>
+                    </Link>
                   </View>
                 </>
               ) : verifyState.status === 'checking' ? (
                 <View style={styles.centerBox}>
-                  <View
+                  <PulseCircle
                     style={[
                       styles.iconCircle,
                       { backgroundColor: colors.secondaryContainer },
                     ]}
                   >
-                    <ActivityIndicator size="small" color={colors.primary} />
-                  </View>
+                    <MaterialIcons
+                      name="mark-email-read"
+                      size={32}
+                      color={colors.onSecondaryContainer}
+                    />
+                  </PulseCircle>
                   <Text style={[styles.headingCenter, { color: colors.onSurface }]}>
                     Verificando tu cuenta...
                   </Text>
@@ -336,13 +376,45 @@ export default function VerifyScreen() {
                     fullWidth
                   />
 
-                  <Link href="/login" asChild>
-                    <Pressable hitSlop={8}>
-                      <Text style={[styles.linkText, { color: colors.primary }]}>
-                        Volver a iniciar sesión
-                      </Text>
-                    </Pressable>
-                  </Link>
+                  <Pressable
+                    onPress={() => router.replace('/verify')}
+                    hitSlop={8}
+                  >
+                    <Text style={[styles.linkText, { color: colors.primary }]}>
+                      Reenviar con tu correo
+                    </Text>
+                  </Pressable>
+
+                  <View
+                    style={[
+                      styles.footer,
+                      styles.fullWidth,
+                      { borderTopColor: colors.outlineVariant },
+                    ]}
+                  >
+                    <Link href="/login" asChild>
+                      <Pressable hitSlop={8}>
+                        <Text style={[styles.linkText, { color: colors.primary }]}>
+                          Volver a iniciar sesión
+                        </Text>
+                      </Pressable>
+                    </Link>
+                    <Text
+                      style={[
+                        styles.footerDot,
+                        { color: colors.outlineVariant },
+                      ]}
+                    >
+                      ·
+                    </Text>
+                    <Link href="/register" asChild>
+                      <Pressable hitSlop={8}>
+                        <Text style={[styles.linkText, { color: colors.primary }]}>
+                          Crear una cuenta nueva
+                        </Text>
+                      </Pressable>
+                    </Link>
+                  </View>
                 </View>
               )}
             </View>
@@ -358,7 +430,6 @@ const styles = StyleSheet.create({
   flex: { flex: 1 },
   topRight: {
     position: 'absolute',
-    top: 52,
     right: SPACING.pageMargin,
     zIndex: 10,
   },
@@ -371,7 +442,7 @@ const styles = StyleSheet.create({
   },
   container: {
     width: '100%',
-    maxWidth: 440,
+    maxWidth: 448,
     gap: SPACING.lg,
   },
   card: {
@@ -382,14 +453,10 @@ const styles = StyleSheet.create({
   },
   headingGroup: { gap: SPACING.xs },
   heading: {
-    fontFamily: FONTS.headlineBold,
-    fontSize: 26,
-    lineHeight: 32,
+    ...TYPOGRAPHY.headlineLg,
   },
   lead: {
-    fontFamily: FONTS.bodyRegular,
-    fontSize: 14,
-    lineHeight: 20,
+    ...TYPOGRAPHY.bodyMd,
   },
   form: { gap: SPACING.md },
   centerBox: {
@@ -405,14 +472,11 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   headingCenter: {
-    fontFamily: FONTS.headlineBold,
-    fontSize: 24,
+    ...TYPOGRAPHY.headlineLg,
     textAlign: 'center',
   },
   leadCenter: {
-    fontFamily: FONTS.bodyRegular,
-    fontSize: 14,
-    lineHeight: 20,
+    ...TYPOGRAPHY.bodyMd,
     textAlign: 'center',
   },
   banner: {
@@ -422,17 +486,22 @@ const styles = StyleSheet.create({
   },
   fullWidth: { width: '100%' },
   bannerText: {
-    fontFamily: FONTS.bodyRegular,
-    fontSize: 14,
-    lineHeight: 20,
+    ...TYPOGRAPHY.bodyMd,
   },
   footer: {
     paddingTop: SPACING.md,
     borderTopWidth: 1,
+    flexDirection: 'row',
+    flexWrap: 'wrap',
     alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+  },
+  footerDot: {
+    fontSize: 16,
+    lineHeight: 18,
   },
   linkText: {
-    fontFamily: FONTS.bodySemiBold,
-    fontSize: 14,
+    ...TYPOGRAPHY.labelLg,
   },
 });

@@ -1,8 +1,10 @@
-import { useState } from 'react';
-import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { useRef, useState } from 'react';
+import { StyleSheet, Text, TextInput, View } from 'react-native';
 import { MaterialIcons } from '@expo/vector-icons';
 import { useTheme } from '../theme/ThemeProvider';
-import { FONTS, RADII, SPACING } from '../theme/tokens';
+import { FONTS, MOTION, RADII, SPACING, TOUCH_TARGETS, TYPOGRAPHY } from '../theme/tokens';
+import MotionSurface from './motion/MotionSurface';
+import PressableScale from './motion/PressableScale';
 
 export default function Input({
   label,
@@ -21,13 +23,21 @@ export default function Input({
   editable = true,
   returnKeyType,
   onSubmitEditing,
+  onFocus,
+  onBlur,
   style,
 }) {
   const { colors } = useTheme();
   const [focused, setFocused] = useState(false);
   const [passwordVisible, setPasswordVisible] = useState(false);
+  const lastErrorRef = useRef('');
 
   const hasError = Boolean(error);
+  if (hasError) {
+    lastErrorRef.current = error;
+  }
+  const displayError = hasError ? error : lastErrorRef.current;
+
   const borderColor = hasError
     ? colors.error
     : focused
@@ -58,6 +68,7 @@ export default function Input({
             borderWidth: focused || hasError ? 1.5 : 1,
             opacity: editable ? 1 : 0.65,
           },
+          secureTextEntry && styles.fieldWithToggle,
         ]}
       >
         {icon ? (
@@ -82,20 +93,26 @@ export default function Input({
           editable={editable}
           returnKeyType={returnKeyType}
           onSubmitEditing={onSubmitEditing}
-          onFocus={() => setFocused(true)}
-          onBlur={() => setFocused(false)}
+          onFocus={(event) => {
+            setFocused(true);
+            onFocus?.(event);
+          }}
+          onBlur={(event) => {
+            setFocused(false);
+            onBlur?.(event);
+          }}
           style={[styles.input, { color: colors.onSurface }]}
           accessibilityLabel={label || placeholder}
         />
 
         {secureTextEntry ? (
-          <Pressable
+          <PressableScale
             onPress={() => setPasswordVisible((prev) => !prev)}
+            scaleTo={MOTION.pressScale.key}
             accessibilityRole="button"
             accessibilityLabel={
               passwordVisible ? 'Ocultar contraseña' : 'Mostrar contraseña'
             }
-            hitSlop={6}
             style={styles.toggleBtn}
           >
             <MaterialIcons
@@ -103,16 +120,20 @@ export default function Input({
               size={20}
               color={colors.onSurfaceVariant}
             />
-          </Pressable>
+          </PressableScale>
         ) : null}
       </View>
 
-      {hasError ? (
+      <MotionSurface visible={hasError} variant="fadeSlideIn">
         <View style={styles.errorRow} accessibilityLiveRegion="polite">
           <MaterialIcons name="error" size={16} color={colors.error} />
-          <Text style={[styles.errorText, { color: colors.error }]}>{error}</Text>
+          <Text style={[styles.errorText, { color: colors.error }]}>
+            {displayError}
+          </Text>
         </View>
-      ) : helperText ? (
+      </MotionSurface>
+
+      {!hasError && helperText ? (
         <Text style={[styles.helperText, { color: colors.onSurfaceVariant }]}>
           {helperText}
         </Text>
@@ -133,10 +154,7 @@ const styles = StyleSheet.create({
     gap: SPACING.sm,
   },
   label: {
-    fontFamily: FONTS.bodySemiBold,
-    fontSize: 14,
-    lineHeight: 18,
-    letterSpacing: 0.1,
+    ...TYPOGRAPHY.labelLg,
   },
   optionalText: {
     fontFamily: FONTS.bodyRegular,
@@ -144,25 +162,27 @@ const styles = StyleSheet.create({
     lineHeight: 16,
   },
   field: {
-    minHeight: 46,
+    minHeight: TOUCH_TARGETS.min,
     borderRadius: RADII.md,
     flexDirection: 'row',
     alignItems: 'center',
     paddingLeft: 12,
-    paddingRight: 8,
+    paddingRight: 12,
     gap: SPACING.sm,
+  },
+  fieldWithToggle: {
+    paddingRight: 0,
   },
   input: {
     flex: 1,
-    minHeight: 44,
-    fontFamily: FONTS.bodyRegular,
-    fontSize: 15,
+    minHeight: TOUCH_TARGETS.min,
+    ...TYPOGRAPHY.bodyMd,
     paddingVertical: 8,
   },
   toggleBtn: {
-    width: 36,
-    height: 36,
-    borderRadius: RADII.sm,
+    width: TOUCH_TARGETS.min,
+    height: TOUCH_TARGETS.min,
+    borderRadius: RADII.md,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -173,9 +193,7 @@ const styles = StyleSheet.create({
   },
   errorText: {
     flex: 1,
-    fontFamily: FONTS.bodySemiBold,
-    fontSize: 12,
-    lineHeight: 16,
+    ...TYPOGRAPHY.labelSm,
   },
   helperText: {
     fontFamily: FONTS.bodyRegular,

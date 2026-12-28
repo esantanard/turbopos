@@ -2,13 +2,18 @@ export const MAX_TAX_ID_DIGITS = 11;
 export const MAX_TAX_ID_LENGTH = 13;
 
 /**
+ * Strips all non-digit characters from a tax ID value.
+ */
+export function normalizeTaxId(value) {
+  return String(value ?? '').replace(/\D/g, '');
+}
+
+/**
  * Strips non-digits, caps at 11 digits, and formats Dominican RNC (9 digits: XXX-XXXXX-X)
  * or Cédula (11 digits: XXX-XXXXXXX-X) with automatic hyphens.
  */
 export function formatTaxId(value) {
-  const digits = String(value ?? '')
-    .replace(/\D/g, '')
-    .slice(0, MAX_TAX_ID_DIGITS);
+  const digits = normalizeTaxId(value).slice(0, MAX_TAX_ID_DIGITS);
 
   if (digits.length <= 3) {
     return digits;

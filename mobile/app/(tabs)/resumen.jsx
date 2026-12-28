@@ -8,10 +8,11 @@ import {
   useWindowDimensions,
 } from 'react-native';
 import { MaterialIcons } from '@expo/vector-icons';
+import PressableScale from '../../components/motion/PressableScale';
 import { formatCurrency, formatCurrencyShort } from '../../data/posCatalog';
 import { computeShiftTotals, usePosStore } from '../../store/usePosStore';
 import { useTheme } from '../../theme/ThemeProvider';
-import { FONTS, RADII, SPACING } from '../../theme/tokens';
+import { FONTS, MOTION, RADII, SPACING, TOUCH_TARGETS } from '../../theme/tokens';
 
 const HISTORY_FILTERS = ['Todos', 'Efectivo', 'Tarjeta', 'Transferencia', 'Anulados'];
 
@@ -77,6 +78,7 @@ export default function ResumenScreen() {
   const surfaceBg = isDark
     ? colors.surfaceContainerLow
     : colors.surfaceContainerLowest;
+  const secondaryContainerFg = isDark ? colors.onPrimaryContainer : colors.onSurface;
 
   return (
     <ScrollView
@@ -241,8 +243,9 @@ export default function ResumenScreen() {
               {HISTORY_FILTERS.map((item) => {
                 const active = filter === item;
                 return (
-                  <Pressable
+                  <PressableScale
                     key={item}
+                    scaleTo={MOTION.pressScale.default}
                     onPress={() => setFilter(item)}
                     accessibilityRole="tab"
                     accessibilityState={{ selected: active }}
@@ -272,7 +275,7 @@ export default function ResumenScreen() {
                     >
                       {item}
                     </Text>
-                  </Pressable>
+                  </PressableScale>
                 );
               })}
             </ScrollView>
@@ -292,9 +295,7 @@ export default function ResumenScreen() {
               const badgeFg = isVoided
                 ? colors.onErrorContainer
                 : ticket.method === 'Efectivo'
-                  ? isDark
-                    ? colors.onSecondaryContainer
-                    : colors.onSurface
+                  ? secondaryContainerFg
                   : ticket.method === 'Tarjeta'
                     ? colors.onSuccessContainer
                     : colors.onWarningContainer;
@@ -398,11 +399,7 @@ export default function ResumenScreen() {
                       <Text
                         style={[
                           styles.rankBadgeText,
-                          {
-                            color: isDark
-                              ? colors.onSecondaryContainer
-                              : colors.onSurface,
-                          },
+                          { color: secondaryContainerFg },
                         ]}
                       >
                         {idx + 1}
@@ -487,7 +484,8 @@ export default function ResumenScreen() {
                           : `Solo ${product.stock} disponibles`}
                       </Text>
                     </View>
-                    <Pressable
+                    <PressableScale
+                      scaleTo={MOTION.pressScale.default}
                       onPress={() => restock(product.id, 24)}
                       style={({ pressed }) => [
                         styles.restockBtn,
@@ -511,7 +509,7 @@ export default function ResumenScreen() {
                           + Reponer 24
                         </Text>
                       )}
-                    </Pressable>
+                    </PressableScale>
                   </View>
                 ))
               ) : (
@@ -571,7 +569,7 @@ const styles = StyleSheet.create({
   },
   kpiValue: {
     fontFamily: FONTS.headlineExtraBold,
-    fontSize: 22,
+    fontSize: 24,
     letterSpacing: -0.3,
     fontVariant: ['tabular-nums'],
   },
@@ -639,7 +637,7 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   filterPill: {
-    minHeight: 40,
+    minHeight: TOUCH_TARGETS.min,
     paddingHorizontal: 12,
     borderRadius: RADII.full,
     borderWidth: 1,

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { MaterialIcons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import {
@@ -11,8 +11,16 @@ import {
 } from '../../data/posCatalog';
 import { usePosStore } from '../../store/usePosStore';
 import { useTheme } from '../../theme/ThemeProvider';
-import { FONTS, RADII, SPACING } from '../../theme/tokens';
+import {
+  FONTS,
+  MOTION,
+  RADII,
+  TOUCH_TARGETS,
+  getElevationStyle,
+} from '../../theme/tokens';
 import Button from '../Button';
+import MotionSurface from '../motion/MotionSurface';
+import PressableScale from '../motion/PressableScale';
 
 export default function TicketPanel({ onCheckoutSuccess }) {
   const { colors, isDark } = useTheme();
@@ -36,6 +44,13 @@ export default function TicketPanel({ onCheckoutSuccess }) {
 
   const [clearArmed, setClearArmed] = useState(false);
   const clearTimerRef = useRef(null);
+  const lastSaleRef = useRef(null);
+
+  if (lastSale) {
+    lastSaleRef.current = lastSale;
+  }
+  const displayedSale = lastSale || lastSaleRef.current;
+  const secondaryContainerFg = isDark ? colors.onPrimaryContainer : colors.onSurface;
 
   useEffect(() => {
     return () => {
@@ -84,7 +99,10 @@ export default function TicketPanel({ onCheckoutSuccess }) {
     if (!clearArmed) {
       setClearArmed(true);
       if (clearTimerRef.current) clearTimeout(clearTimerRef.current);
-      clearTimerRef.current = setTimeout(() => setClearArmed(false), 3500);
+      clearTimerRef.current = setTimeout(
+        () => setClearArmed(false),
+        MOTION.duration.twoTapArm,
+      );
       return;
     }
     if (clearTimerRef.current) clearTimeout(clearTimerRef.current);
@@ -106,6 +124,7 @@ export default function TicketPanel({ onCheckoutSuccess }) {
     <View
       style={[
         styles.panel,
+        getElevationStyle('panel', isDark),
         {
           backgroundColor: isDark
             ? colors.surfaceContainerLow
@@ -135,7 +154,7 @@ export default function TicketPanel({ onCheckoutSuccess }) {
         </View>
 
         <Button
-          title={clearArmed ? '¿Vaciar?' : 'Vaciar'}
+          title={clearArmed ? '¿Vaciar ticket?' : 'Vaciar'}
           icon="delete-sweep"
           variant={clearArmed ? 'dangerArmed' : 'ghost'}
           size="sm"
@@ -177,8 +196,9 @@ export default function TicketPanel({ onCheckoutSuccess }) {
             </Text>
             <View style={styles.quickAddWrap}>
               {quickAddProducts.map((product) => (
-                <Pressable
+                <PressableScale
                   key={product.id}
+                  scaleTo={MOTION.pressScale.default}
                   onPress={() => addToCart(product.id)}
                   style={[
                     styles.quickAddPill,
@@ -196,7 +216,7 @@ export default function TicketPanel({ onCheckoutSuccess }) {
                   >
                     {product.title}
                   </Text>
-                </Pressable>
+                </PressableScale>
               ))}
             </View>
           </View>
@@ -233,7 +253,8 @@ export default function TicketPanel({ onCheckoutSuccess }) {
                 </View>
 
                 <View style={styles.stepper}>
-                  <Pressable
+                  <PressableScale
+                    scaleTo={MOTION.pressScale.stepper}
                     onPress={() => updateQty(product.id, -1)}
                     accessibilityRole="button"
                     accessibilityLabel={
@@ -254,9 +275,10 @@ export default function TicketPanel({ onCheckoutSuccess }) {
                       size={18}
                       color={item.qty === 1 ? colors.tertiary : colors.onSurface}
                     />
-                  </Pressable>
+                  </PressableScale>
 
-                  <Pressable
+                  <PressableScale
+                    scaleTo={MOTION.pressScale.default}
                     onPress={() =>
                       openNumpad({
                         type: 'cartQty',
@@ -274,9 +296,10 @@ export default function TicketPanel({ onCheckoutSuccess }) {
                     <Text style={[styles.qtyValue, { color: colors.primary }]}>
                       {item.qty}
                     </Text>
-                  </Pressable>
+                  </PressableScale>
 
-                  <Pressable
+                  <PressableScale
+                    scaleTo={MOTION.pressScale.stepper}
                     disabled={isMaxed}
                     onPress={() => updateQty(product.id, 1)}
                     accessibilityRole="button"
@@ -291,7 +314,7 @@ export default function TicketPanel({ onCheckoutSuccess }) {
                     ]}
                   >
                     <MaterialIcons name="add" size={18} color={colors.onSurface} />
-                  </Pressable>
+                  </PressableScale>
                 </View>
 
                 <Text style={[styles.lineTotal, { color: colors.onSurface }]}>
@@ -320,8 +343,9 @@ export default function TicketPanel({ onCheckoutSuccess }) {
           {PAYMENT_METHODS.map((method) => {
             const selected = paymentMethod === method.id;
             return (
-              <Pressable
+              <PressableScale
                 key={method.id}
+                scaleTo={MOTION.pressScale.default}
                 onPress={() => selectPaymentMethod(method.id)}
                 accessibilityRole="button"
                 accessibilityState={{ selected }}
@@ -341,30 +365,20 @@ export default function TicketPanel({ onCheckoutSuccess }) {
                 <MaterialIcons
                   name={method.icon}
                   size={17}
-                  color={
-                    selected
-                      ? isDark
-                        ? colors.onSecondaryContainer
-                        : colors.onSurface
-                      : colors.onSurfaceVariant
-                  }
+                  color={selected ? secondaryContainerFg : colors.onSurfaceVariant}
                 />
                 <Text
                   numberOfLines={1}
                   style={[
                     styles.methodText,
                     {
-                      color: selected
-                        ? isDark
-                          ? colors.onSecondaryContainer
-                          : colors.onSurface
-                        : colors.onSurfaceVariant,
+                      color: selected ? secondaryContainerFg : colors.onSurfaceVariant,
                     },
                   ]}
                 >
                   {method.label}
                 </Text>
-              </Pressable>
+              </PressableScale>
             );
           })}
         </View>
@@ -373,7 +387,8 @@ export default function TicketPanel({ onCheckoutSuccess }) {
         {isCash && (
           <View style={styles.cashBox}>
             <View style={styles.billRow}>
-              <Pressable
+              <PressableScale
+                scaleTo={MOTION.pressScale.default}
                 disabled={totals.total === 0}
                 onPress={() => setCashReceived(totals.total)}
                 style={[
@@ -407,13 +422,14 @@ export default function TicketPanel({ onCheckoutSuccess }) {
                 >
                   Exacto
                 </Text>
-              </Pressable>
+              </PressableScale>
 
               {billSuggestions.map((value) => {
                 const active = totals.total > 0 && cashReceived === value;
                 return (
-                  <Pressable
+                  <PressableScale
                     key={value}
+                    scaleTo={MOTION.pressScale.default}
                     disabled={totals.total === 0}
                     onPress={() => setCashReceived(value)}
                     style={[
@@ -440,11 +456,12 @@ export default function TicketPanel({ onCheckoutSuccess }) {
                     >
                       {formatCurrencyShort(value)}
                     </Text>
-                  </Pressable>
+                  </PressableScale>
                 );
               })}
 
-              <Pressable
+              <PressableScale
+                scaleTo={MOTION.pressScale.default}
                 disabled={totals.total === 0}
                 onPress={() =>
                   openNumpad({
@@ -481,7 +498,7 @@ export default function TicketPanel({ onCheckoutSuccess }) {
                 >
                   Otro
                 </Text>
-              </Pressable>
+              </PressableScale>
             </View>
 
             <View
@@ -515,7 +532,7 @@ export default function TicketPanel({ onCheckoutSuccess }) {
                   ? 'Agrega productos para calcular cambio'
                   : cashReceived < totals.total
                     ? `Recibido ${formatCurrency(cashReceived)} · Faltan`
-                    : `Recibido ${formatCurrency(cashReceived)} · Cambio`}
+                    : `Recibido ${formatCurrency(cashReceived)} · Cambio a entregar`}
               </Text>
               <Text
                 style={[
@@ -572,111 +589,115 @@ export default function TicketPanel({ onCheckoutSuccess }) {
       </View>
 
       {/* Scoped Post-Checkout Confirmation Overlay */}
-      {lastSale && (
-        <View
-          style={[
-            styles.confirmationOverlay,
-            {
-              backgroundColor: isDark
-                ? colors.surfaceContainerLow
-                : colors.surfaceContainerLowest,
-            },
-          ]}
-        >
-          <View
-            style={[
-              styles.confirmIconCircle,
-              { backgroundColor: colors.successContainer },
-            ]}
-          >
-            <MaterialIcons
-              name="check-circle"
-              size={38}
-              color={colors.onSuccessContainer}
-            />
-          </View>
-
-          <Text style={[styles.confirmTitle, { color: colors.onSurface }]}>
-            Ticket {lastSale.folio} cobrado
-          </Text>
-
-          <View
-            style={[
-              styles.confirmHero,
-              { backgroundColor: colors.successContainer },
-            ]}
-          >
-            <Text
+      <MotionSurface
+        visible={Boolean(lastSale)}
+        variant="fadeSlideIn"
+        style={[
+          styles.confirmationOverlay,
+          {
+            backgroundColor: isDark
+              ? colors.surfaceContainerLow
+              : colors.surfaceContainerLowest,
+          },
+        ]}
+      >
+        {displayedSale && (
+          <>
+            <View
               style={[
-                styles.confirmHeroLabel,
-                { color: colors.onSuccessContainer },
+                styles.confirmIconCircle,
+                { backgroundColor: colors.successContainer },
               ]}
             >
-              {lastSale.method === 'Efectivo'
-                ? 'Cambio a entregar'
-                : `Cobrado con ${lastSale.method}`}
+              <MaterialIcons
+                name="check-circle"
+                size={38}
+                color={colors.onSuccessContainer}
+              />
+            </View>
+
+            <Text style={[styles.confirmTitle, { color: colors.onSurface }]}>
+              Ticket {displayedSale.folio} cobrado
             </Text>
-            <Text
-              style={[
-                styles.confirmHeroAmount,
-                { color: colors.onSuccessContainer },
-              ]}
-            >
-              {lastSale.method === 'Efectivo'
-                ? formatCurrency(lastSale.change)
-                : formatCurrency(lastSale.total)}
-            </Text>
-          </View>
 
-          <View
-            style={[
-              styles.confirmMeta,
-              {
-                backgroundColor: isDark
-                  ? colors.surfaceContainer
-                  : colors.surfaceContainerLow,
-              },
-            ]}
-          >
-            <Text
+            <View
               style={[
-                styles.confirmMetaText,
-                { color: colors.onSurfaceVariant },
+                styles.confirmHero,
+                { backgroundColor: colors.successContainer },
               ]}
             >
-              Total:{' '}
-              <Text style={{ color: colors.onSurface, fontFamily: FONTS.monoBold }}>
-                {formatCurrency(lastSale.total)}
+              <Text
+                style={[
+                  styles.confirmHeroLabel,
+                  { color: colors.onSuccessContainer },
+                ]}
+              >
+                {displayedSale.method === 'Efectivo'
+                  ? 'Cambio a entregar'
+                  : `Cobrado con ${displayedSale.method}`}
               </Text>
-            </Text>
-            <Text
+              <Text
+                style={[
+                  styles.confirmHeroAmount,
+                  { color: colors.onSuccessContainer },
+                ]}
+              >
+                {displayedSale.method === 'Efectivo'
+                  ? formatCurrency(displayedSale.change)
+                  : formatCurrency(displayedSale.total)}
+              </Text>
+            </View>
+
+            <View
               style={[
-                styles.confirmMetaText,
-                { color: colors.onSurfaceVariant },
+                styles.confirmMeta,
+                {
+                  backgroundColor: isDark
+                    ? colors.surfaceContainer
+                    : colors.surfaceContainerLow,
+                },
               ]}
             >
-              {lastSale.method} · {lastSale.pieces} pzas
-            </Text>
-          </View>
+              <Text
+                style={[
+                  styles.confirmMetaText,
+                  { color: colors.onSurfaceVariant },
+                ]}
+              >
+                Total:{' '}
+                <Text style={{ color: colors.onSurface, fontFamily: FONTS.monoBold }}>
+                  {formatCurrency(displayedSale.total)}
+                </Text>
+              </Text>
+              <Text
+                style={[
+                  styles.confirmMetaText,
+                  { color: colors.onSurfaceVariant },
+                ]}
+              >
+                {displayedSale.method} · {displayedSale.pieces} pzas
+              </Text>
+            </View>
 
-          <View style={styles.confirmActions}>
-            <Button
-              title="Reimprimir"
-              icon="print"
-              variant="secondary"
-              onPress={() => showToast(`Reimprimiendo ticket ${lastSale.folio}...`)}
-              style={styles.confirmBtnLeft}
-            />
-            <Button
-              title="Nuevo ticket"
-              icon="add-circle"
-              variant="primary"
-              onPress={dismissSale}
-              style={styles.confirmBtnRight}
-            />
-          </View>
-        </View>
-      )}
+            <View style={styles.confirmActions}>
+              <Button
+                title="Reimprimir"
+                icon="print"
+                variant="secondary"
+                onPress={() => showToast(`Reimprimiendo ticket ${displayedSale.folio}...`)}
+                style={styles.confirmBtnLeft}
+              />
+              <Button
+                title="Nuevo ticket"
+                icon="add-circle"
+                variant="primary"
+                onPress={dismissSale}
+                style={styles.confirmBtnRight}
+              />
+            </View>
+          </>
+        )}
+      </MotionSurface>
     </View>
   );
 }
@@ -804,8 +825,8 @@ const styles = StyleSheet.create({
     gap: 2,
   },
   stepBtn: {
-    width: 44,
-    height: 44,
+    width: TOUCH_TARGETS.min,
+    height: TOUCH_TARGETS.min,
     borderRadius: RADII.md,
     borderWidth: 1,
     alignItems: 'center',
