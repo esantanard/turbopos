@@ -11,7 +11,9 @@ El estilo visual combina un **Moderno Corporativo Limpio** con **Capas Tonales S
 
 ## Colors
 
-La paleta parte de una superficie fría (`#F7FAFD`) que evita el deslumbramiento en turnos largos de mostrador, acompañada de **Azul Glaciar** (`#00507D` / `#0369A1`) para el flujo principal de venta y **Carmesí** (`#9D000D` / `#C7121A`) como acento de alerta y acción destructiva. Los estados operativos (`success` y `warning`) comunican disponibilidad de inventario y cuadre de caja.
+La paleta parte de una superficie fría (`#F7FAFD`) que evita el deslumbramiento en turnos largos de mostrador, acompañada de **Azul Glaciar** (`#00507D` / `#0369A1`) para el flujo principal de venta y **Carmesí** (`#9D000D` / `#C7121A`) como acento de alerta y acción destructiva. Los estados operativos (`success` y `warning`) comunican disponibilidad de inventario y cuadre de caja en ambos temas.
+
+La **fuente única de verdad (SSOT)** de tokens compartidos entre web (`frontend`) y app móvil (`mobile`) vive en `packages/design-tokens/src/tokens.js` (`@turbopos/design-tokens`). Al ejecutar `npm run tokens:sync` se generan `packages/design-tokens/src/tokens.css` (para Tailwind v4 en web) y `mobile/theme/generatedTokens.js` (para mantener `mobile/` autocontenido en Metro/EAS sin depender de módulos externos), ambos validados con `npm run tokens:check`.
 
 ```yaml
 colors:
@@ -28,6 +30,7 @@ colors:
     on-primary: "#FFFFFF"
     primary-container: "#0369A1"
     on-primary-container: "#CBE4FF"
+    primary-tint: "rgba(0, 80, 125, 0.06)"
     secondary: "#486178"
     on-secondary: "#FFFFFF"
     secondary-container: "#C9E2FE"
@@ -58,11 +61,21 @@ colors:
     inverse-surface: "#2D3133"
     inverse-on-surface: "#EEF1F4"
     inverse-primary: "#94CCFF"
+    scrim: "rgba(16, 24, 32, 0.36)"
   dark:
+    success: "#0F6B4E"
+    on-success: "#FFFFFF"
+    success-container: "#0A3B2C"
+    on-success-container: "#A7F3D0"
+    warning: "#B45309"
+    on-warning: "#FFFFFF"
+    warning-container: "#452806"
+    on-warning-container: "#FDE68A"
     primary: "#94CCFF"
     on-primary: "#003352"
     primary-container: "#0369A1"
     on-primary-container: "#CBE4FF"
+    primary-tint: "rgba(148, 204, 255, 0.09)"
     secondary: "#B0C9E4"
     on-secondary: "#193348"
     secondary-container: "#334B62"
@@ -93,6 +106,7 @@ colors:
     inverse-surface: "#E0E3E6"
     inverse-on-surface: "#2D3133"
     inverse-primary: "#006399"
+    scrim: "rgba(0, 0, 0, 0.55)"
 ```
 
 ## Typography
@@ -201,7 +215,7 @@ spacing:
 
 ## Elevation & Depth
 
-La jerarquía visual se construye mediante **capas tonales suaves** (`surface` → `surface-container-low` → `surface-container-lowest`) combinadas con bordes sutiles de `1px` en `outline-variant`. Se evitan sombras pesadas; únicamente los paneles flotantes de cobro y modales de confirmación usan una elevación ambiental ligera para separarse del catálogo.
+La jerarquía visual se construye mediante **capas tonales suaves** (`surface` → `surface-container-low` → `surface-container-lowest`) combinadas con bordes sutiles de `1px` en `outline-variant`. Se evitan sombras pesadas; únicamente los paneles flotantes de cobro (`panel`), modales/drawers (`overlay`), toasts (`toast`) y el tab activo de controles segmentados (`segmentedActive`) usan elevación definida en `ELEVATION` dentro de `@turbopos/design-tokens` con valores diferenciados para modo claro y oscuro.
 
 ## Shapes
 
@@ -239,7 +253,7 @@ motion:
 
 ## Tactile Interaction Patterns & Craft Rules
 
-- **Acoplamiento vivo Catálogo ↔ Ticket (movimiento firma):** las tarjetas presentes en el ticket activo muestran borde `2px` en `primary`, un tinte tonal sutil, badge `×N` en `Source Code Pro` en la esquina superior derecha y stock restante actualizado en tiempo real (`disp.` discreto para stock normal, pill ámbar `Quedan N` para `≤10`, y pill carmesí `Tope en ticket` / `Agotado` deshabilitando sobreventa).
+- **Acoplamiento vivo Catálogo ↔ Ticket (movimiento firma):** las tarjetas presentes en el ticket activo muestran un tinte tonal sutil (`primary-tint`), bahía de producto contrastada, badge `×N` en `Source Code Pro` en la esquina superior derecha y stock restante actualizado en tiempo real (`disp.` discreto para stock normal, pill ámbar `Quedan N` para `≤10`, y pill carmesí `Tope en ticket` / `Agotado` deshabilitando sobreventa); además, cada toque dispara un flash de borde `2px` en `primary` de `220ms` (`tapHighlight`) alineado con el frontend.
 - **Bahías de cámara fría con respaldo visual:** las imágenes locales usan `object-contain` con relleno limpio; ante ausencia o error de carga (`onError`), se muestra automáticamente una ilustración SVG limpia según la presentación (`Unidad`, `Six-pack`, `Caja x24`) para evitar estados rotos.
 - **Piso táctil `≥44px`:** todos los controles interactivos —steppers `− / +` (con ícono `delete` cuando la cantidad es `1`), chips de categoría, botones de pago sin truncamiento (`Efectivo`, `Tarjeta`, `Transferencia`), billetes rápidos, switches de lote y botones de cierre— cumplen al menos `44px` de altura/área de toque; el CTA principal `Cobrar` usa `54px`.
 - **Numpad táctil inline:** tocar la cantidad en una línea del ticket, `Otro` en efectivo, el conteo de una denominación o el monto directo en arqueo abre un popover numérico táctil sin depender del teclado del sistema operativo (con límites de stock automáticos en partidas).
@@ -257,7 +271,7 @@ motion:
 
 ## Components
 
-La implementación viva de los componentes se encuentra en `frontend/src/components/`:
+Los tokens compartidos residen en `packages/design-tokens/` (`@turbopos/design-tokens`). La implementación web vive en `frontend/src/components/` y la móvil (con primitivas nativas `Animated` en `mobile/components/motion/` y `mobile/theme/motion.js`) en `mobile/components/`:
 
 - **UserMenu** → `frontend/src/components/UserMenu.jsx` — avatar circular (`id="user-btn"`) con iniciales del cajero, dropdown de sesión (nombre, correo, caja/turno, rol, estado de sesión) y cierre de sesión.
 - **ThemeToggle** → `frontend/src/components/ThemeToggle.jsx` — alternancia entre tema claro y oscuro (`44×44px`).
