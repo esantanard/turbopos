@@ -87,4 +87,82 @@ describe('TenantsModel', () => {
       );
     });
   });
+
+  describe('findLastTenantByUserId', () => {
+    it('returns the active last tenant for a user and queries with userId', async () => {
+      const tenantRow = {
+        id: 15,
+        public_id: 'tenant-pub-1',
+        name: 'Colmado La Esquina',
+        slug: 'colmado-la-esquina',
+        type: 'business',
+        status: 'active',
+      };
+      const executeSpy = vi
+        .spyOn(pool, 'execute')
+        .mockResolvedValueOnce([[tenantRow]]);
+
+      const res = await TenantsModel.findLastTenantByUserId(42);
+
+      expect(res).toEqual(tenantRow);
+      expect(executeSpy).toHaveBeenCalledTimes(1);
+      const [sql, params] = executeSpy.mock.calls[0];
+      expect(sql).toContain('FROM users u');
+      expect(sql).toContain('JOIN tenants t');
+      expect(sql).toContain('ON t.id = u.last_tenant_id');
+      expect(sql).toContain('JOIN tenant_memberships tm');
+      expect(sql).toContain('AND u.last_tenant_id IS NOT NULL');
+      expect(sql).toContain("AND tm.status = 'active'");
+      expect(sql).toContain('AND t.deleted_at IS NULL');
+      expect(sql).toContain('LIMIT 1');
+      expect(params).toEqual([42]);
+    });
+
+    it('returns null when user has no active last tenant', async () => {
+      vi.spyOn(pool, 'execute').mockResolvedValueOnce([[]]);
+
+      expect(await TenantsModel.findLastTenantByUserId(42)).toBeNull();
+    });
+  });
+
+  describe('findActiveTenantForUser', () => {
+    it('returns the active tenant for a user and queries with tenantId and userId', async () => {
+      const tenantRow = {
+        id: 10,
+        public_id: 'tenant-pub-1',
+        name: 'Negocio de Ana',
+        slug: 'negocio-de-ana',
+        type: 'individual',
+        status: 'active',
+      };
+      const executeSpy = vi
+        .spyOn(pool, 'execute')
+        .mockResolvedValueOnce([[tenantRow]]);
+
+      const res = await TenantsModel.findActiveTenantForUser({
+        tenantId: 10,
+        userId: 42,
+      });
+
+      expect(res).toEqual(tenantRow);
+      expect(executeSpy).toHaveBeenCalledTimes(1);
+      const [sql, params] = executeSpy.mock.calls[0];
+      expect(sql).toContain('FROM tenants t');
+      expect(sql).toContain('JOIN tenant_memberships tm');
+      expect(sql).toContain('WHERE t.id = ?');
+      expect(sql).toContain('AND tm.user_id = ?');
+      expect(sql).toContain("AND tm.status = 'active'");
+      expect(sql).toContain('AND t.deleted_at IS NULL');
+      expect(sql).toContain('LIMIT 1');
+      expect(params).toEqual([10, 42]);
+    });
+
+    it('returns null when tenant is inactive, deleted, or user membership is missing', async () => {
+      vi.spyOn(pool, 'execute').mockResolvedValueOnce([[]]);
+
+      expect(
+        await TenantsModel.findActiveTenantForUser({ tenantId: 10, userId: 42 })
+      ).toBeNull();
+    });
+  });
 });

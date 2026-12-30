@@ -18,6 +18,8 @@ export default class RefreshTokensModel {
     };
 
     static findByHash = async (tokenHash) => {
+        /*const sql = `SELECT refresh_tokens.*, users.id, users.public_id, users.name, users.email FROM refresh_tokens JOIN users ON users.id = refresh_tokens.user_id WHERE refresh_tokens.token_hash = ${tokenHash}`;*/
+
         const [result] = await pool.execute(
             'SELECT refresh_tokens.*, users.public_id, users.name, users.email FROM refresh_tokens JOIN users ON users.id = refresh_tokens.user_id WHERE refresh_tokens.token_hash = ?',
             [tokenHash]

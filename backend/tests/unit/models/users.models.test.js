@@ -86,13 +86,18 @@ describe('UserModel (auth queries)', () => {
   });
 
   it('findUserByPublicId returns row or null', async () => {
-    const row = { public_id: 'pub-1', name: 'Ana', email: 'ana@example.com' };
-    vi.spyOn(pool, 'execute')
+    const row = { id: 1, public_id: 'pub-1', name: 'Ana', email: 'ana@example.com' };
+    const executeSpy = vi
+      .spyOn(pool, 'execute')
       .mockResolvedValueOnce([[row]])
       .mockResolvedValueOnce([[]]);
 
     expect(await UserModel.findUserByPublicId('pub-1')).toEqual(row);
     expect(await UserModel.findUserByPublicId('missing')).toBeNull();
+    expect(executeSpy.mock.calls[0]).toEqual([
+      'SELECT id, public_id, name, email FROM users WHERE public_id = ?',
+      ['pub-1'],
+    ]);
   });
 
   it('verifyUser updates email_verified_at only when unverified and supports custom db connection', async () => {

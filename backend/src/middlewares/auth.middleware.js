@@ -28,12 +28,13 @@ const AuthMiddleware = async (req, res, next) => {
         return next(new AppError("No autenticado", 401));
     }
 
-    const user = await AuthService.verifyJwtToken(token);
-    if (!user) {
+    const userData = await AuthService.verifyJwtToken(token);
+    if (!userData) {
         return next(new AppError("Sesión invalida o expirada", 401))
     }
 
-    req.user = user;
+    req.user = userData.user;
+    req.tenant = userData.tenant;
     return next();
 }
 

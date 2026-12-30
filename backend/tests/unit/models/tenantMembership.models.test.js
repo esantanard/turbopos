@@ -69,7 +69,7 @@ describe('TenantMembershipModel', () => {
         await TenantMembershipModel.assignRole({ membershipId: 30, roleId: 99 })
       ).toBe(false);
       expect(executeSpy.mock.calls[0]).toEqual([
-        'INSERT INTO membership_roles(membership_id, role_id) VALUES (?, ?)',
+        'INSERT INTO membership_roles(membership_id, role_id) VALUES (?, ?);',
         [30, 1],
       ]);
     });
@@ -88,9 +88,40 @@ describe('TenantMembershipModel', () => {
       expect(res).toBe(true);
       expect(poolSpy).not.toHaveBeenCalled();
       expect(customDb.execute).toHaveBeenCalledWith(
-        'INSERT INTO membership_roles(membership_id, role_id) VALUES (?, ?)',
+        'INSERT INTO membership_roles(membership_id, role_id) VALUES (?, ?);',
         [31, 2]
       );
+    });
+  });
+
+  describe('findRolesByTenantAndUser', () => {
+    it('returns active roles for a tenant and user with exact query and params', async () => {
+      const rolesRows = [{ id: 1, name: 'Propietario', slug: 'owner' }];
+      const executeSpy = vi
+        .spyOn(pool, 'execute')
+        .mockResolvedValueOnce([rolesRows]);
+
+      const res = await TenantMembershipModel.findRolesByTenantAndUser({
+        tenantId: 10,
+        userId: 42,
+      });
+
+      expect(res).toEqual(rolesRows);
+      expect(executeSpy).toHaveBeenCalledWith(
+        'SELECT r.id, r.name, r.slug FROM tenant_memberships tm INNER JOIN membership_roles mr ON mr.membership_id = tm.id INNER JOIN roles r ON r.id = mr.role_id WHERE tm.tenant_id = ? AND tm.user_id = ? AND tm.status = ? AND r.is_active = 1; ',
+        [10, 42, 'active']
+      );
+    });
+
+    it('returns empty array when no active roles are found', async () => {
+      vi.spyOn(pool, 'execute').mockResolvedValueOnce([[]]);
+
+      expect(
+        await TenantMembershipModel.findRolesByTenantAndUser({
+          tenantId: 10,
+          userId: 42,
+        })
+      ).toEqual([]);
     });
   });
 });

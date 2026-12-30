@@ -43,7 +43,7 @@ export default class UserModel {
     }
 
     static findUserByPublicId = async (public_id) => {
-        const [rows] = await pool.execute('SELECT public_id, name, email FROM users WHERE public_id = ?', [public_id]);
+        const [rows] = await pool.execute('SELECT id, public_id, name, email FROM users WHERE public_id = ?', [public_id]);
         return rows[0] ?? null;
     }
 

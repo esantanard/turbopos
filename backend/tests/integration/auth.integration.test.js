@@ -90,9 +90,49 @@ function createAuthFakeStore() {
           tax_id: tax_id ?? null,
           owner_user_id,
           type,
+          status: 'active',
+          deleted_at: null,
         };
         tenants.push(tenant);
         return tenant;
+      }
+    );
+
+    vi.spyOn(TenantsModel, 'findLastTenantByUserId').mockImplementation(async (userId) => {
+      const u = users.find((item) => item.id === userId);
+      if (!u || u.last_tenant_id == null) return null;
+      const t = tenants.find((item) => item.id === u.last_tenant_id && item.deleted_at === null);
+      if (!t) return null;
+      const hasActiveMembership = memberships.some(
+        (m) => m.tenant_id === t.id && m.user_id === userId && m.status === 'active'
+      );
+      if (!hasActiveMembership) return null;
+      return {
+        id: t.id,
+        public_id: t.public_id,
+        name: t.name,
+        slug: t.slug,
+        type: t.type,
+        status: t.status,
+      };
+    });
+
+    vi.spyOn(TenantsModel, 'findActiveTenantForUser').mockImplementation(
+      async ({ tenantId, userId }) => {
+        const t = tenants.find((item) => item.id === tenantId && item.deleted_at === null);
+        if (!t) return null;
+        const hasActiveMembership = memberships.some(
+          (m) => m.tenant_id === t.id && m.user_id === userId && m.status === 'active'
+        );
+        if (!hasActiveMembership) return null;
+        return {
+          id: t.id,
+          public_id: t.public_id,
+          name: t.name,
+          slug: t.slug,
+          type: t.type,
+          status: t.status,
+        };
       }
     );
 
@@ -110,10 +150,30 @@ function createAuthFakeStore() {
           id,
           tenant_id: tenantId,
           user_id: userId,
+          status: 'active',
           invitedBy,
         };
         memberships.push(membership);
         return membership;
+      }
+    );
+
+    vi.spyOn(TenantMembershipModel, 'findRolesByTenantAndUser').mockImplementation(
+      async ({ tenantId, userId }) => {
+        const activeMembershipIds = new Set(
+          memberships
+            .filter((m) => m.tenant_id === tenantId && m.user_id === userId && m.status === 'active')
+            .map((m) => m.id)
+        );
+        const result = [];
+        for (const mr of membershipRoles) {
+          if (!activeMembershipIds.has(mr.membership_id)) continue;
+          const role = roles.find((r) => r.id === mr.role_id && r.is_active === 1);
+          if (role) {
+            result.push({ id: role.id, name: role.name, slug: role.slug });
+          }
+        }
+        return result;
       }
     );
 
@@ -188,7 +248,7 @@ function createAuthFakeStore() {
 
     vi.spyOn(UserModel, 'findUserByPublicId').mockImplementation(async (public_id) => {
       const u = users.find((item) => item.public_id === public_id);
-      return u ? { public_id: u.public_id, name: u.name, email: u.email } : null;
+      return u ? { id: u.id, public_id: u.public_id, name: u.name, email: u.email } : null;
     });
 
     vi.spyOn(AuthTokens, 'findUserByToken').mockImplementation(async ({ tokenHash, type }) => {
@@ -809,11 +869,13 @@ describe('Auth API integration', () => {
         ok: true,
         message: 'Ingreso exitoso',
         user: {
-          id: publicId,
+          publicId,
           name: validUser.name,
-          email: validUser.email,
+          tenantId: store.tenants[0].public_id,
+          role: 'owner',
         },
       });
+      expect(loginRes.body.tenant).toBeUndefined();
 
       const setCookies = loginRes.headers['set-cookie'];
       const accessLine = extractCookieLine(setCookies, 'access_token');
@@ -836,11 +898,41 @@ describe('Auth API integration', () => {
       expect(meRes.body).toEqual({
         ok: true,
         user: {
-          id: publicId,
+          publicId,
           name: validUser.name,
           email: validUser.email,
+          roles: ['owner'],
+        },
+        tenant: {
+          publicId: store.tenants[0].public_id,
+          name: store.tenants[0].name,
+          slug: store.tenants[0].slug,
+          type: store.tenants[0].type,
+          status: 'active',
         },
       });
+    });
+
+    it('GET /api/v1/auth/me returns 401 when membership is suspended or tenant is soft-deleted', async () => {
+      await registerAndVerifyUser();
+      const loginRes = await request(app).post('/api/v1/auth/login').send({
+        email: validUser.email,
+        password: validUser.password,
+      });
+      const accessToken = extractCookieValue(loginRes.headers['set-cookie'], 'access_token');
+
+      store.memberships[0].status = 'suspended';
+      const suspendedRes = await request(app)
+        .get('/api/v1/auth/me')
+        .set('Cookie', [`access_token=${accessToken}`]);
+      expect(suspendedRes.status).toBe(401);
+
+      store.memberships[0].status = 'active';
+      store.tenants[0].deleted_at = new Date();
+      const deletedTenantRes = await request(app)
+        .get('/api/v1/auth/me')
+        .set('Cookie', [`access_token=${accessToken}`]);
+      expect(deletedTenantRes.status).toBe(401);
     });
 
     it('GET /api/v1/auth/me returns 401 when unauthenticated or token is invalid', async () => {
@@ -862,7 +954,7 @@ describe('Auth API integration', () => {
     });
 
     it('rotates refresh token on 200, detects grace-window race (409), and revokes family on reuse (401)', async () => {
-      await registerAndVerifyUser();
+      const { publicId } = await registerAndVerifyUser();
       const loginRes = await request(app).post('/api/v1/auth/login').send({
         email: validUser.email,
         password: validUser.password,
@@ -878,6 +970,12 @@ describe('Auth API integration', () => {
       expect(rotateRes.status).toBe(200);
       expect(rotateRes.headers['cache-control']).toBe('no-store');
       expect(rotateRes.body.ok).toBe(true);
+      expect(rotateRes.body.user).toEqual({
+        publicId,
+        name: validUser.name,
+        tenantId: store.tenants[0].public_id,
+        role: 'owner',
+      });
       const refresh2 = extractCookieValue(rotateRes.headers['set-cookie'], 'refresh_token');
       expect(refresh2).toBeTruthy();
       expect(refresh2).not.toBe(refresh1);
@@ -1201,11 +1299,13 @@ describe('Auth API integration', () => {
         ok: true,
         message: 'Ingreso exitoso',
         user: {
-          id: publicId,
+          publicId,
           name: validUser.name,
-          email: validUser.email,
+          tenantId: store.tenants[0].public_id,
+          role: 'owner',
         },
       });
+      expect(loginRes.body.tenant).toBeUndefined();
       expect(typeof loginRes.body.access_token).toBe('string');
       expect(loginRes.body.access_token.length).toBeGreaterThan(0);
       expect(typeof loginRes.body.refresh_token).toBe('string');
@@ -1232,9 +1332,17 @@ describe('Auth API integration', () => {
       expect(meRes.body).toEqual({
         ok: true,
         user: {
-          id: publicId,
+          publicId,
           name: validUser.name,
           email: validUser.email,
+          roles: ['owner'],
+        },
+        tenant: {
+          publicId: store.tenants[0].public_id,
+          name: store.tenants[0].name,
+          slug: store.tenants[0].slug,
+          type: store.tenants[0].type,
+          status: 'active',
         },
       });
 
@@ -1246,7 +1354,7 @@ describe('Auth API integration', () => {
     });
 
     it('rotates refresh token via Bearer header, refresh_token body, and refreshToken body without cookies', async () => {
-      await registerAndVerifyUser();
+      const { publicId } = await registerAndVerifyUser();
 
       const loginRes = await request(app)
         .post('/api/v1/auth/login')
@@ -1268,6 +1376,12 @@ describe('Auth API integration', () => {
       expect(headerRotate.headers['cache-control']).toBe('no-store');
       expect(headerRotate.headers['set-cookie']).toBeUndefined();
       expect(headerRotate.body.ok).toBe(true);
+      expect(headerRotate.body.user).toEqual({
+        publicId,
+        name: validUser.name,
+        tenantId: store.tenants[0].public_id,
+        role: 'owner',
+      });
       expect(typeof headerRotate.body.access_token).toBe('string');
       const refresh2 = headerRotate.body.refresh_token;
       expect(refresh2).toBeTruthy();

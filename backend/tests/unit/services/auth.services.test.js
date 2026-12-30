@@ -28,6 +28,7 @@ function mockTransactionConnection() {
 describe('AuthService', () => {
   describe('login', () => {
     it('returns ok, valid HS256 JWT, refresh token, and persists hashed refresh session', async () => {
+      const conn = mockTransactionConnection();
       const passwordHash = await bcrypt.hash('Password1!', 4);
       vi.spyOn(UserModel, 'findUserForLogin').mockResolvedValue({
         id: 1,
@@ -37,6 +38,19 @@ describe('AuthService', () => {
         password: passwordHash,
         email_verified_at: new Date('2026-01-01T00:00:00Z'),
       });
+      const findTenantSpy = vi
+        .spyOn(TenantsModel, 'findLastTenantByUserId')
+        .mockResolvedValue({
+          id: 10,
+          public_id: 'tenant-pub-1',
+          name: 'Negocio de Ana',
+          slug: 'negocio-de-ana',
+          type: 'individual',
+          status: 'active',
+        });
+      const findRolesSpy = vi
+        .spyOn(TenantMembershipModel, 'findRolesByTenantAndUser')
+        .mockResolvedValue([{ id: 1, name: 'Propietario', slug: 'owner' }]);
       const createTokenSpy = vi
         .spyOn(RefreshTokensModel, 'create')
         .mockResolvedValue(10);
@@ -48,12 +62,16 @@ describe('AuthService', () => {
 
       expect(result.status).toBe('ok');
       expect(result.user).toEqual({
-        id: 'pub-1',
+        publicId: 'pub-1',
         name: 'Ana',
-        email: 'ana@example.com',
+        tenantId: 'tenant-pub-1',
+        role: 'owner',
       });
+      expect(result.tenant).toBeUndefined();
       expect(result.refreshToken).toMatch(/^[a-f0-9]{64}$/);
       expect(result.refreshExpiresAt).toBeInstanceOf(Date);
+      expect(findTenantSpy).toHaveBeenCalledWith(1);
+      expect(findRolesSpy).toHaveBeenCalledWith({ tenantId: 10, userId: 1 });
 
       const verified = jwt.verify(result.token, config.jwtSecretKey, {
         algorithms: ['HS256'],
@@ -66,8 +84,31 @@ describe('AuthService', () => {
           tokenHash: hashToken(result.refreshToken),
           userAgent: 'Vitest',
           ip: '127.0.0.1',
-        })
+        }),
+        conn
       );
+      expect(conn.commit).toHaveBeenCalledTimes(1);
+      expect(conn.rollback).not.toHaveBeenCalled();
+      expect(conn.release).toHaveBeenCalledTimes(1);
+    });
+
+    it('returns null when verified user has no active last tenant', async () => {
+      const passwordHash = await bcrypt.hash('Password1!', 4);
+      vi.spyOn(UserModel, 'findUserForLogin').mockResolvedValue({
+        id: 1,
+        public_id: 'pub-1',
+        name: 'Ana',
+        email: 'ana@example.com',
+        password: passwordHash,
+        email_verified_at: new Date('2026-01-01T00:00:00Z'),
+      });
+      vi.spyOn(TenantsModel, 'findLastTenantByUserId').mockResolvedValue(null);
+      const createTokenSpy = vi.spyOn(RefreshTokensModel, 'create');
+
+      const result = await AuthService.login('ana@example.com', 'Password1!');
+
+      expect(result).toBeNull();
+      expect(createTokenSpy).not.toHaveBeenCalled();
     });
 
     it('returns invalid when user does not exist', async () => {
@@ -120,6 +161,15 @@ describe('AuthService', () => {
       name: 'Ana',
       email: 'ana@example.com',
     };
+    const sampleTenant = {
+      id: 10,
+      public_id: 'tenant-pub-1',
+      name: 'Negocio de Ana',
+      slug: 'negocio-de-ana',
+      type: 'individual',
+      status: 'active',
+    };
+    const sampleRoles = [{ id: 1, name: 'Propietario', slug: 'owner' }];
 
     it('returns invalid for missing or non-string refreshToken without hitting DB', async () => {
       const findSpy = vi.spyOn(RefreshTokensModel, 'findByHash');
@@ -137,24 +187,48 @@ describe('AuthService', () => {
       });
     });
 
+    it('returns invalid without rotating when user has no active last tenant', async () => {
+      vi.spyOn(RefreshTokensModel, 'findByHash').mockResolvedValue(sampleSession);
+      vi.spyOn(TenantsModel, 'findLastTenantByUserId').mockResolvedValue(null);
+      const rotateSpy = vi.spyOn(RefreshTokensModel, 'rotate');
+
+      expect(await AuthService.refreshSession('a'.repeat(64))).toEqual({
+        status: 'invalid',
+      });
+      expect(rotateSpy).not.toHaveBeenCalled();
+    });
+
     it('rotates session and returns a fresh JWT and refresh token when rotation succeeds', async () => {
       vi.spyOn(RefreshTokensModel, 'findByHash').mockResolvedValue(sampleSession);
+      const findTenantSpy = vi
+        .spyOn(TenantsModel, 'findLastTenantByUserId')
+        .mockResolvedValue(sampleTenant);
+      const findRolesSpy = vi
+        .spyOn(TenantMembershipModel, 'findRolesByTenantAndUser')
+        .mockResolvedValue(sampleRoles);
       vi.spyOn(RefreshTokensModel, 'rotate').mockResolvedValue({ status: 'ok', id: 6 });
 
       const result = await AuthService.refreshSession('a'.repeat(64));
 
       expect(result.status).toBe('ok');
       expect(result.user).toEqual({
-        id: 'pub-1',
+        publicId: 'pub-1',
         name: 'Ana',
-        email: 'ana@example.com',
+        tenantId: 'tenant-pub-1',
+        role: 'owner',
       });
+      expect(findTenantSpy).toHaveBeenCalledWith(1);
+      expect(findRolesSpy).toHaveBeenCalledWith({ tenantId: 10, userId: 1 });
       expect(jwt.verify(result.token, config.jwtSecretKey)).toMatchObject(result.user);
       expect(result.refreshToken).toMatch(/^[a-f0-9]{64}$/);
     });
 
     it('revokes entire token family and returns reused when token reuse is detected', async () => {
       vi.spyOn(RefreshTokensModel, 'findByHash').mockResolvedValue(sampleSession);
+      vi.spyOn(TenantsModel, 'findLastTenantByUserId').mockResolvedValue(sampleTenant);
+      vi.spyOn(TenantMembershipModel, 'findRolesByTenantAndUser').mockResolvedValue(
+        sampleRoles
+      );
       vi.spyOn(RefreshTokensModel, 'rotate').mockResolvedValue({ status: 'reused' });
       const revokeFamilySpy = vi
         .spyOn(RefreshTokensModel, 'revokeFamily')
@@ -168,6 +242,10 @@ describe('AuthService', () => {
 
     it('returns race without revoking family during grace window collision', async () => {
       vi.spyOn(RefreshTokensModel, 'findByHash').mockResolvedValue(sampleSession);
+      vi.spyOn(TenantsModel, 'findLastTenantByUserId').mockResolvedValue(sampleTenant);
+      vi.spyOn(TenantMembershipModel, 'findRolesByTenantAndUser').mockResolvedValue(
+        sampleRoles
+      );
       vi.spyOn(RefreshTokensModel, 'rotate').mockResolvedValue({ status: 'race' });
       const revokeFamilySpy = vi.spyOn(RefreshTokensModel, 'revokeFamily');
 
@@ -179,6 +257,10 @@ describe('AuthService', () => {
 
     it('returns expired when rotation reports expired', async () => {
       vi.spyOn(RefreshTokensModel, 'findByHash').mockResolvedValue(sampleSession);
+      vi.spyOn(TenantsModel, 'findLastTenantByUserId').mockResolvedValue(sampleTenant);
+      vi.spyOn(TenantMembershipModel, 'findRolesByTenantAndUser').mockResolvedValue(
+        sampleRoles
+      );
       vi.spyOn(RefreshTokensModel, 'rotate').mockResolvedValue({ status: 'expired' });
 
       expect(await AuthService.refreshSession('a'.repeat(64))).toEqual({
@@ -188,6 +270,10 @@ describe('AuthService', () => {
 
     it('returns invalid for revoked or missing rotation status', async () => {
       vi.spyOn(RefreshTokensModel, 'findByHash').mockResolvedValue(sampleSession);
+      vi.spyOn(TenantsModel, 'findLastTenantByUserId').mockResolvedValue(sampleTenant);
+      vi.spyOn(TenantMembershipModel, 'findRolesByTenantAndUser').mockResolvedValue(
+        sampleRoles
+      );
       vi.spyOn(RefreshTokensModel, 'rotate')
         .mockResolvedValueOnce({ status: 'revoked' })
         .mockResolvedValueOnce({ status: 'missing' });
@@ -936,33 +1022,82 @@ describe('AuthService', () => {
   });
 
   describe('verifyJwtToken', () => {
-    it('returns user info for a valid token belonging to an existing user', async () => {
+    const sampleTenant = {
+      id: 10,
+      public_id: 'tenant-pub-1',
+      name: 'Negocio de Ana',
+      slug: 'negocio-de-ana',
+      type: 'individual',
+      status: 'active',
+    };
+
+    it('returns user and tenant info for a valid token belonging to an existing user', async () => {
       const token = jwt.sign(
-        { id: 'pub-1', name: 'Ana', email: 'ana@example.com' },
+        {
+          publicId: 'pub-1',
+          name: 'Ana',
+          tenantId: 'tenant-pub-1',
+          role: 'owner',
+        },
         config.jwtSecretKey,
         { algorithm: 'HS256', expiresIn: '15m' }
       );
-      vi.spyOn(UserModel, 'findUserByPublicId').mockResolvedValue({
-        public_id: 'pub-1',
-        name: 'Ana Actualizada',
-        email: 'ana@example.com',
+      const findUserSpy = vi
+        .spyOn(UserModel, 'findUserByPublicId')
+        .mockResolvedValue({
+          id: 1,
+          public_id: 'pub-1',
+          name: 'Ana Actualizada',
+          email: 'ana@example.com',
+        });
+      const findLastTenantSpy = vi
+        .spyOn(TenantsModel, 'findLastTenantByUserId')
+        .mockResolvedValue(sampleTenant);
+      const findActiveTenantSpy = vi
+        .spyOn(TenantsModel, 'findActiveTenantForUser')
+        .mockResolvedValue(sampleTenant);
+      const findRolesSpy = vi
+        .spyOn(TenantMembershipModel, 'findRolesByTenantAndUser')
+        .mockResolvedValue([
+          { id: 1, name: 'Propietario', slug: 'owner' },
+          { id: 2, name: 'Administrador', slug: 'admin' },
+        ]);
+
+      const result = await AuthService.verifyJwtToken(token);
+
+      expect(findUserSpy).toHaveBeenCalledWith('pub-1');
+      expect(findLastTenantSpy).toHaveBeenCalledWith(1);
+      expect(findActiveTenantSpy).toHaveBeenCalledWith({
+        tenantId: 10,
+        userId: 1,
       });
-
-      const user = await AuthService.verifyJwtToken(token);
-
-      expect(user).toEqual({
-        id: 'pub-1',
-        name: 'Ana Actualizada',
-        email: 'ana@example.com',
+      expect(findRolesSpy).toHaveBeenCalledWith({
+        tenantId: 10,
+        userId: 1,
+      });
+      expect(result).toEqual({
+        user: {
+          publicId: 'pub-1',
+          name: 'Ana Actualizada',
+          email: 'ana@example.com',
+          roles: ['owner', 'admin'],
+        },
+        tenant: {
+          publicId: 'tenant-pub-1',
+          name: 'Negocio de Ana',
+          slug: 'negocio-de-ana',
+          type: 'individual',
+          status: 'active',
+        },
       });
     });
 
     it('returns null when user no longer exists or token is invalid/expired', async () => {
-      const validToken = jwt.sign({ id: 'pub-gone' }, config.jwtSecretKey, {
+      const validToken = jwt.sign({ publicId: 'pub-gone' }, config.jwtSecretKey, {
         algorithm: 'HS256',
         expiresIn: '15m',
       });
-      const expiredToken = jwt.sign({ id: 'pub-1' }, config.jwtSecretKey, {
+      const expiredToken = jwt.sign({ publicId: 'pub-1' }, config.jwtSecretKey, {
         algorithm: 'HS256',
         expiresIn: -10,
       });
@@ -971,6 +1106,28 @@ describe('AuthService', () => {
       expect(await AuthService.verifyJwtToken(validToken)).toBeNull();
       expect(await AuthService.verifyJwtToken(expiredToken)).toBeNull();
       expect(await AuthService.verifyJwtToken('not.a.jwt')).toBeNull();
+    });
+
+    it('returns null when user has no last tenant or active tenant membership is missing', async () => {
+      const token = jwt.sign({ publicId: 'pub-1' }, config.jwtSecretKey, {
+        algorithm: 'HS256',
+        expiresIn: '15m',
+      });
+      vi.spyOn(UserModel, 'findUserByPublicId').mockResolvedValue({
+        id: 1,
+        public_id: 'pub-1',
+        name: 'Ana',
+        email: 'ana@example.com',
+      });
+
+      vi.spyOn(TenantsModel, 'findLastTenantByUserId').mockResolvedValueOnce(null);
+      expect(await AuthService.verifyJwtToken(token)).toBeNull();
+
+      vi.spyOn(TenantsModel, 'findLastTenantByUserId').mockResolvedValueOnce(
+        sampleTenant
+      );
+      vi.spyOn(TenantsModel, 'findActiveTenantForUser').mockResolvedValueOnce(null);
+      expect(await AuthService.verifyJwtToken(token)).toBeNull();
     });
   });
 });

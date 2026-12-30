@@ -54,9 +54,23 @@ describe('auth.middleware', () => {
   });
 
   describe('AuthMiddleware', () => {
-    it('authenticates using access_token cookie and attaches req.user', async () => {
-      const mockUser = { id: 'user-1', name: 'Ana', email: 'ana@example.com' };
-      const verifySpy = vi.spyOn(AuthService, 'verifyJwtToken').mockResolvedValue(mockUser);
+    it('authenticates using access_token cookie and attaches req.user and req.tenant', async () => {
+      const mockUser = {
+        publicId: 'user-1',
+        name: 'Ana',
+        email: 'ana@example.com',
+        roles: ['owner'],
+      };
+      const mockTenant = {
+        publicId: 'tenant-1',
+        name: 'Negocio de Ana',
+        slug: 'negocio-de-ana',
+        type: 'individual',
+        status: 'active',
+      };
+      const verifySpy = vi
+        .spyOn(AuthService, 'verifyJwtToken')
+        .mockResolvedValue({ user: mockUser, tenant: mockTenant });
       const req = {
         cookies: { access_token: 'cookie-jwt' },
         headers: { authorization: 'Bearer header-jwt' },
@@ -67,13 +81,28 @@ describe('auth.middleware', () => {
 
       expect(verifySpy).toHaveBeenCalledWith('cookie-jwt');
       expect(req.user).toEqual(mockUser);
+      expect(req.tenant).toEqual(mockTenant);
       expect(next).toHaveBeenCalledTimes(1);
       expect(next).toHaveBeenCalledWith();
     });
 
     it('falls back to Authorization Bearer token when cookie is absent', async () => {
-      const mockUser = { id: 'user-2', name: 'Luis', email: 'luis@example.com' };
-      const verifySpy = vi.spyOn(AuthService, 'verifyJwtToken').mockResolvedValue(mockUser);
+      const mockUser = {
+        publicId: 'user-2',
+        name: 'Luis',
+        email: 'luis@example.com',
+        roles: ['owner'],
+      };
+      const mockTenant = {
+        publicId: 'tenant-2',
+        name: 'Negocio de Luis',
+        slug: 'negocio-de-luis',
+        type: 'individual',
+        status: 'active',
+      };
+      const verifySpy = vi
+        .spyOn(AuthService, 'verifyJwtToken')
+        .mockResolvedValue({ user: mockUser, tenant: mockTenant });
       const req = {
         cookies: {},
         headers: { authorization: 'Bearer header-jwt' },
@@ -84,6 +113,7 @@ describe('auth.middleware', () => {
 
       expect(verifySpy).toHaveBeenCalledWith('header-jwt');
       expect(req.user).toEqual(mockUser);
+      expect(req.tenant).toEqual(mockTenant);
       expect(next).toHaveBeenCalledTimes(1);
       expect(next).toHaveBeenCalledWith();
     });

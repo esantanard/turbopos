@@ -21,13 +21,15 @@ const MAX_TENANT_SLUG_LENGTH = 100;
 const SLUG_SUFFIX_BYTES = 3; // 6 caracteres hex
 const MAX_BASE_SLUG_LENGTH = MAX_TENANT_SLUG_LENGTH - (SLUG_SUFFIX_BYTES * 2 + 1); // 93
 const MAX_TENANT_SLUG_ATTEMPTS = 5;
+const DUMMY_HASH = await hash("dummy-password", 12)
 
 export default class AuthService {
     static async login(email, password, meta = {}) {
         const user = await UserModel.findUserForLogin(email);
+        const hashToCheck = user?.password ?? DUMMY_HASH;
+        const isValid = await compare(password, hashToCheck)
 
-        //Corregir
-        if (!user || !(await compare(password, user.password))) {
+        if (!user || !isValid) {
             return { status: 'invalid' }
         }
 
@@ -35,24 +37,25 @@ export default class AuthService {
             return { status: 'unverified' }
         }
 
-        const tenant = await TenantsModel.findTenantByUser(user.id);
-        const role = await TenantMembershipModel.findRolesByTenantAndUser({ tenantId: tenant.id, userId: user.id });
+        const tenant = await TenantsModel.findLastTenantByUserId(user.id);
+        if (!tenant) {
+            return { status: 'invalid' }
+        }
+
+        const roles = await TenantMembershipModel.findRolesByTenantAndUser({ tenantId: tenant.id, userId: user.id })
+        const roleSlug = roles.map((rol) => rol.slug)
+        if (!roles) {
+            return { status: 'invalid' }
+        }
 
         const userData = {
             publicId: user.public_id,
             name: user.name,
-            email: user.email,
-            role: role[0].slug
+            tenantId: tenant.public_id,
+            role: roleSlug[0]
         }
 
-        const userId = user.id
-
-        const tenantData = {
-            publicId: tenant.public_id,
-            name: tenant.name, slug: tenant.slug,
-            type: tenant.type,
-            status: tenant.status
-        }
+        const userId = user?.id ?? null;
 
         const token = jwt.sign(userData, config.jwtSecretKey, {
             algorithm: 'HS256',
@@ -77,8 +80,7 @@ export default class AuthService {
             token,
             refreshToken: newRefreshToken,
             refreshExpiresAt: expiresAt,
-            user: userData,
-            tenant: tenantData
+            user: userData
         };
     }
 
@@ -88,8 +90,18 @@ export default class AuthService {
         }
 
         const session = await RefreshTokensModel.findByHash(hashToken(refreshToken));
-
         if (!session) {
+            return { status: 'invalid' }
+        }
+
+        const tenant = await TenantsModel.findLastTenantByUserId(session.user_id);
+        if (!tenant) {
+            return { status: 'invalid' }
+        }
+
+        const roles = await TenantMembershipModel.findRolesByTenantAndUser({ tenantId: tenant.id, userId: session.user_id })
+        const roleSlug = roles.map((rol) => rol.slug)
+        if (!roles) {
             return { status: 'invalid' }
         }
 
@@ -127,7 +139,8 @@ export default class AuthService {
         const userData = {
             publicId: session.public_id,
             name: session.name,
-            email: session.email
+            tenantId: tenant.public_id,
+            role: roleSlug[0]
         }
 
         return {
@@ -378,15 +391,37 @@ export default class AuthService {
     static async verifyJwtToken(token) {
         try {
             const payload = jwt.verify(token, config.jwtSecretKey, {
-                algorithms: ['HS256']
+                algorithms: ['HS256'],
+                expiresIn: ACCESS_TOKEN_TTL
             });
 
             const user = await UserModel.findUserByPublicId(payload.publicId);
             if (!user) return null;
-            return {
+            const tenant = await TenantsModel.findLastTenantByUserId(user.id);
+            if (!tenant) return null;
+            const activeTenant = await TenantsModel.findActiveTenantForUser({ tenantId: tenant.id, userId: user.id })
+
+            const roles = await TenantMembershipModel.findRolesByTenantAndUser({ tenantId: tenant.id, userId: user.id })
+            const roleSlug = roles.map((rol) => rol.slug)
+
+            const userData = {
                 publicId: user.public_id,
                 name: user.name,
                 email: user.email,
+                roles: roleSlug
+            }
+
+            const tenantData = {
+                publicId: activeTenant.public_id,
+                name: activeTenant.name,
+                slug: activeTenant.slug,
+                type: activeTenant.type,
+                status: activeTenant.status
+            }
+
+            return {
+                user: userData,
+                tenant: tenantData
             };
         } catch {
             return null;

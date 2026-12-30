@@ -57,7 +57,6 @@ export default class AuthController {
                 ok: true,
                 message: "Ingreso exitoso",
                 user: result.user,
-                tenant: result.tenant,
                 access_token: result.token,
                 refresh_token: result.refreshToken
             })
@@ -68,8 +67,7 @@ export default class AuthController {
         res.status(200).json({
             ok: true,
             message: "Ingreso exitoso",
-            user: result.user,
-            tenant: result.tenant,
+            user: result.user
         });
     }
 

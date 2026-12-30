@@ -17,6 +17,7 @@ router.post("/auth/register",
     validatorMiddleware(AuthValidator.register),
     AuthController.register
 );
+//Cambiarlo a Post
 router.get("/auth/verify",
     validatorMiddleware(AuthValidator.verify, "query"),
     AuthController.verify
@@ -26,6 +27,7 @@ router.post("/auth/resend-verification",
     validatorMiddleware(AuthValidator.resendVerification),
     AuthController.resendVerification
 );
+//Cambiarlo a Post
 router.get("/auth/recover",
     validatorMiddleware(AuthValidator.verifyRecoverToken, "query"),
     AuthController.verifyRecoverToken
