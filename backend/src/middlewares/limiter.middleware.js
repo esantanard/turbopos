@@ -34,7 +34,7 @@ const limiter = rateLimit({
     },
 });
 
-const authLimiter = (error) => rateLimit({
+const authLimiter = (error, options = {}) => rateLimit({
     ...GLOBAL_LIMITER_OPTIONS,
     limit: 5,
     keyGenerator: (req) => ipKeyGenerator(req.ip),
@@ -42,11 +42,14 @@ const authLimiter = (error) => rateLimit({
         ok: false,
         code: 'TOO_MANY_REQUESTS',
         error
-    }
+    },
+    ...options
 })
 
 export class AuthLimiter {
-    static login = authLimiter('Demasiados intentos fallidos, intenta nuevamente mas tarde');
+    static login = authLimiter('Demasiados intentos fallidos, intenta nuevamente mas tarde', {
+        skipSuccessfulRequests: true
+    });
 
     static register = authLimiter('Has intentado registrarte demasiadas veces. Intenta más tarde');
 

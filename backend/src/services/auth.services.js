@@ -405,6 +405,7 @@ export default class AuthService {
             const roleSlug = roles.map((rol) => rol.slug)
 
             const userData = {
+                id: user.id,
                 publicId: user.public_id,
                 name: user.name,
                 email: user.email,
@@ -412,6 +413,7 @@ export default class AuthService {
             }
 
             const tenantData = {
+                id: activeTenant.id ?? null,
                 publicId: activeTenant.public_id,
                 name: activeTenant.name,
                 slug: activeTenant.slug,

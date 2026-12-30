@@ -74,12 +74,14 @@ export default class AuthController {
     static me = async (req, res) => {
         res.set("Cache-Control", "no-store");
 
+        const { id: _userId, ...publicUser } = req.user;
+        const { id: _tenantId, ...publicTenant } = req.tenant ?? {};
+
         return res.status(200).json({
             ok: true,
-            user: req.user,
-            tenant: req.tenant
+            user: publicUser,
+            tenant: req.tenant ? publicTenant : null
         });
-
     }
 
     static refreshToken = async (req, res) => {

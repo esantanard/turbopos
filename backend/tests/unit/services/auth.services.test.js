@@ -92,7 +92,7 @@ describe('AuthService', () => {
       expect(conn.release).toHaveBeenCalledTimes(1);
     });
 
-    it('returns null when verified user has no active last tenant', async () => {
+    it('returns invalid when verified user has no active last tenant', async () => {
       const passwordHash = await bcrypt.hash('Password1!', 4);
       vi.spyOn(UserModel, 'findUserForLogin').mockResolvedValue({
         id: 1,
@@ -107,7 +107,7 @@ describe('AuthService', () => {
 
       const result = await AuthService.login('ana@example.com', 'Password1!');
 
-      expect(result).toBeNull();
+      expect(result).toEqual({ status: 'invalid' });
       expect(createTokenSpy).not.toHaveBeenCalled();
     });
 
@@ -1077,12 +1077,14 @@ describe('AuthService', () => {
       });
       expect(result).toEqual({
         user: {
+          id: 1,
           publicId: 'pub-1',
           name: 'Ana Actualizada',
           email: 'ana@example.com',
           roles: ['owner', 'admin'],
         },
         tenant: {
+          id: 10,
           publicId: 'tenant-pub-1',
           name: 'Negocio de Ana',
           slug: 'negocio-de-ana',
@@ -1090,6 +1092,36 @@ describe('AuthService', () => {
           status: 'active',
         },
       });
+    });
+
+    it('defaults tenant.id to null when activeTenant.id is undefined', async () => {
+      const token = jwt.sign({ publicId: 'pub-1' }, config.jwtSecretKey, {
+        algorithm: 'HS256',
+        expiresIn: '15m',
+      });
+      vi.spyOn(UserModel, 'findUserByPublicId').mockResolvedValue({
+        id: 1,
+        public_id: 'pub-1',
+        name: 'Ana',
+        email: 'ana@example.com',
+      });
+      vi.spyOn(TenantsModel, 'findLastTenantByUserId').mockResolvedValue(
+        sampleTenant
+      );
+      vi.spyOn(TenantsModel, 'findActiveTenantForUser').mockResolvedValue({
+        public_id: 'tenant-pub-1',
+        name: 'Negocio de Ana',
+        slug: 'negocio-de-ana',
+        type: 'individual',
+        status: 'active',
+      });
+      vi.spyOn(TenantMembershipModel, 'findRolesByTenantAndUser').mockResolvedValue([
+        { id: 1, name: 'Propietario', slug: 'owner' },
+      ]);
+
+      const result = await AuthService.verifyJwtToken(token);
+
+      expect(result.tenant.id).toBeNull();
     });
 
     it('returns null when user no longer exists or token is invalid/expired', async () => {

@@ -1,13 +1,18 @@
-import { describe, it, expect, vi, beforeAll, afterAll } from 'vitest';
+import { describe, it, expect, vi, beforeAll, afterAll, afterEach } from 'vitest';
 import request from 'supertest';
 import { createApp } from '../../src/app.js';
 import UserModel from '../../src/models/users.models.js';
+import AuthService from '../../src/services/auth.services.js';
 
 describe('Rate limiter middleware integration', () => {
   const originalFlag = process.env.ENABLE_RATE_LIMIT_IN_TEST;
 
   beforeAll(() => {
     process.env.ENABLE_RATE_LIMIT_IN_TEST = 'true';
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
   });
 
   afterAll(() => {
@@ -76,6 +81,35 @@ describe('Rate limiter middleware integration', () => {
 
     expect(blockedRes.status).toBe(429);
     expect(blockedRes.body.code).toBe('TOO_MANY_REQUESTS');
+  });
+
+  it('does not block successful login requests from the same IP after more than 5 attempts', async () => {
+    vi.spyOn(AuthService, 'login').mockResolvedValue({
+      status: 'ok',
+      token: 'access-token',
+      refreshToken: 'refresh-token',
+      refreshExpiresAt: new Date(Date.now() + 60_000),
+      user: {
+        publicId: 'u-1',
+        name: 'Test',
+        tenantId: 't-1',
+        role: 'owner',
+      },
+    });
+    const app = createApp();
+    const ip = '10.10.10.104';
+    const payload = {
+      email: 'user@example.com',
+      password: 'Password1!',
+    };
+
+    for (let i = 0; i < 6; i += 1) {
+      const res = await request(app)
+        .post('/api/v1/auth/login')
+        .set('X-Forwarded-For', ip)
+        .send(payload);
+      expect(res.status).toBe(200);
+    }
   });
 
   it('skips rate limiting on the Chrome DevTools well-known path', async () => {

@@ -56,12 +56,14 @@ describe('auth.middleware', () => {
   describe('AuthMiddleware', () => {
     it('authenticates using access_token cookie and attaches req.user and req.tenant', async () => {
       const mockUser = {
+        id: 1,
         publicId: 'user-1',
         name: 'Ana',
         email: 'ana@example.com',
         roles: ['owner'],
       };
       const mockTenant = {
+        id: 10,
         publicId: 'tenant-1',
         name: 'Negocio de Ana',
         slug: 'negocio-de-ana',
@@ -88,12 +90,14 @@ describe('auth.middleware', () => {
 
     it('falls back to Authorization Bearer token when cookie is absent', async () => {
       const mockUser = {
+        id: 2,
         publicId: 'user-2',
         name: 'Luis',
         email: 'luis@example.com',
         roles: ['owner'],
       };
       const mockTenant = {
+        id: 20,
         publicId: 'tenant-2',
         name: 'Negocio de Luis',
         slug: 'negocio-de-luis',
