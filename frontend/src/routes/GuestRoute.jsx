@@ -3,7 +3,7 @@ import { Navigate, Outlet, useLocation } from 'react-router';
 import { useAuth } from '../hooks/useAuth.js';
 
 /**
- * Route guard that redirects authenticated users away from guest-only auth routes to /admin.
+ * Route guard that redirects authenticated users away from guest-only auth routes.
  */
 export default function GuestRoute() {
   const { isAuthenticated, isLoading, ensureSession } = useAuth();
@@ -29,11 +29,15 @@ export default function GuestRoute() {
 
   if (isAuthenticated) {
     const fromLocation = location.state?.from;
-    const redirectTo =
-      typeof fromLocation?.pathname === 'string' &&
-        (fromLocation.pathname === '/app/pos' || fromLocation.pathname.startsWith('/app/pos/'))
-        ? `${fromLocation.pathname}${fromLocation.search ?? ''}${fromLocation.hash ?? ''}`
-        : '/app/pos';
+    const fromPath = typeof fromLocation?.pathname === 'string' ? fromLocation.pathname : '';
+    const isValidTarget =
+      fromPath === '/app/pos' ||
+      fromPath.startsWith('/app/pos/') ||
+      fromPath === '/app/admin' ||
+      fromPath.startsWith('/app/admin/');
+    const redirectTo = isValidTarget
+      ? `${fromPath}${fromLocation.search ?? ''}${fromLocation.hash ?? ''}`
+      : '/app/pos';
     return <Navigate to={redirectTo} replace />;
   }
 

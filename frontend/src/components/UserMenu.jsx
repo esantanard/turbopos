@@ -1,30 +1,26 @@
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router';
+import { formatRoleName, getInitials } from '../data/adminData.js';
 import { useAuth } from '../hooks/useAuth.js';
 
-function getInitials(name) {
-  if (!name || typeof name !== 'string') return '';
-  const parts = name.trim().split(/\s+/).filter(Boolean);
-  if (parts.length === 0) return '';
-  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
-  return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
-}
-
 /**
- * Circular avatar button (#user-btn) and session dropdown menu for the TurboPOS header.
+ * Circular avatar button (#user-btn) and session dropdown menu for TurboPOS POS & Admin headers.
  */
 export default function UserMenu({
+  mode = 'pos',
   shiftClosed = false,
   registerLabel = 'Caja 01',
+  tenantName,
+  onAddCompany,
 }) {
-  const { user, isAuthenticated, logout } = useAuth();
+  const { user, primaryRole, isOwner, hasAdminAccess, isAuthenticated, logout } = useAuth();
   const navigate = useNavigate();
   const [isOpen, setIsOpen] = useState(false);
   const [isLoggingOut, setIsLoggingOut] = useState(false);
   const menuRef = useRef(null);
 
   const initials = getInitials(user?.name);
-  const roleLabel = user?.role || 'Cajero de mostrador';
+  const roleLabel = formatRoleName(primaryRole || user?.role);
 
   useEffect(() => {
     if (!isOpen) return undefined;
@@ -113,6 +109,17 @@ export default function UserMenu({
 
           {/* Session details (hairline-separated, no nested cards) */}
           <dl className="px-gutter-md py-2.5 border-b border-light-outline-variant dark:border-dark-outline-variant flex flex-col gap-2 text-[12.5px]">
+            {tenantName && (
+              <div className="flex items-center justify-between gap-3">
+                <dt className="text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                  Negocio
+                </dt>
+                <dd className="font-semibold text-light-on-surface dark:text-dark-on-surface truncate">
+                  {tenantName}
+                </dd>
+              </div>
+            )}
+
             <div className="flex items-center justify-between gap-3">
               <dt className="text-light-on-surface-variant dark:text-dark-on-surface-variant">
                 Caja y turno
@@ -134,7 +141,7 @@ export default function UserMenu({
               <dt className="text-light-on-surface-variant dark:text-dark-on-surface-variant">
                 Rol
               </dt>
-              <dd className="font-semibold text-light-on-surface dark:text-dark-on-surface capitalize truncate">
+              <dd className="font-semibold text-light-on-surface dark:text-dark-on-surface truncate">
                 {roleLabel}
               </dd>
             </div>
@@ -149,8 +156,59 @@ export default function UserMenu({
             </div>
           </dl>
 
-          {/* Footer action */}
-          <div className="p-2">
+          {/* Footer actions */}
+          <div className="p-2 flex flex-col gap-1">
+            {mode === 'pos' && hasAdminAccess && (
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  setIsOpen(false);
+                  navigate('/app/admin');
+                }}
+                className="w-full min-h-[44px] flex items-center justify-center gap-2 px-3 rounded-md border border-light-outline-variant dark:border-dark-outline-variant font-label text-label-lg text-light-on-surface dark:text-dark-on-surface hover:border-light-primary hover:bg-light-primary-tint hover:text-light-primary dark:hover:border-dark-primary dark:hover:bg-dark-primary-tint dark:hover:text-dark-primary transition-colors duration-state-change ease-state-change cursor-pointer"
+              >
+                <span className="material-symbols-outlined text-[19px]" aria-hidden="true">
+                  admin_panel_settings
+                </span>
+                <span>Ir a administración</span>
+              </button>
+            )}
+
+            {mode === 'admin' && isOwner && onAddCompany && (
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  setIsOpen(false);
+                  onAddCompany();
+                }}
+                className="w-full min-h-[44px] flex items-center justify-center gap-2 px-3 rounded-md border border-light-outline-variant dark:border-dark-outline-variant font-label text-label-lg text-light-on-surface dark:text-dark-on-surface hover:border-light-primary hover:bg-light-primary-tint hover:text-light-primary dark:hover:border-dark-primary dark:hover:bg-dark-primary-tint dark:hover:text-dark-primary transition-colors duration-state-change ease-state-change cursor-pointer"
+              >
+                <span className="material-symbols-outlined text-[19px]" aria-hidden="true">
+                  add_business
+                </span>
+                <span>Agregar empresa</span>
+              </button>
+            )}
+
+            {mode === 'admin' && (
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  setIsOpen(false);
+                  navigate('/app/pos');
+                }}
+                className="w-full min-h-[44px] flex items-center justify-center gap-2 px-3 rounded-md border border-light-outline-variant dark:border-dark-outline-variant font-label text-label-lg text-light-on-surface dark:text-dark-on-surface hover:border-light-primary hover:bg-light-primary-tint hover:text-light-primary dark:hover:border-dark-primary dark:hover:bg-dark-primary-tint dark:hover:text-dark-primary transition-colors duration-state-change ease-state-change cursor-pointer"
+              >
+                <span className="material-symbols-outlined text-[19px]" aria-hidden="true">
+                  point_of_sale
+                </span>
+                <span>Ir a punto de venta</span>
+              </button>
+            )}
+
             <button
               type="button"
               role="menuitem"

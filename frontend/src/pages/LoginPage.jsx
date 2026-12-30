@@ -128,10 +128,15 @@ export default function LoginPage({ onLogin, onForgotPassword, onCreateAccount }
       }
       setUser(data?.user ?? { name: trimmedEmail.split('@')[0], email: trimmedEmail });
       const fromLocation = location.state?.from;
-      const redirectTo =
-        typeof fromLocation?.pathname === 'string' && fromLocation.pathname.startsWith('/admin')
-          ? `${fromLocation.pathname}${fromLocation.search ?? ''}${fromLocation.hash ?? ''}`
-          : '/admin';
+      const fromPath = typeof fromLocation?.pathname === 'string' ? fromLocation.pathname : '';
+      const isValidTarget =
+        fromPath === '/app/pos' ||
+        fromPath.startsWith('/app/pos/') ||
+        fromPath === '/app/admin' ||
+        fromPath.startsWith('/app/admin/');
+      const redirectTo = isValidTarget
+        ? `${fromPath}${fromLocation.search ?? ''}${fromLocation.hash ?? ''}`
+        : '/app/pos';
       navigate(redirectTo, { replace: true });
     } catch (error) {
       if (error?.errors && typeof error.errors === 'object' && !Array.isArray(error.errors)) {

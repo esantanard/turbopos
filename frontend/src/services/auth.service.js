@@ -164,10 +164,10 @@ export function registerRequest({ name, email, password, confirmPassword, compan
 }
 
 /**
- * Fetches the currently authenticated user from GET /api/v1/auth/me,
+ * Fetches the currently authenticated session ({ user, tenant }) from GET /api/v1/auth/me,
  * transparently refreshing the access token once if it has expired.
  */
-export function getCurrentUserRequest() {
+export function getCurrentSessionRequest() {
   if (!currentUserInFlight) {
     currentUserInFlight = (async () => {
       try {
@@ -178,7 +178,7 @@ export function getCurrentUserRequest() {
 
         if (response.ok) {
           const data = await response.json().catch(() => null);
-          return data?.user ?? null;
+          return data?.user ? { user: data.user, tenant: data?.tenant ?? null } : null;
         }
 
         if (response.status !== 401) {
@@ -187,22 +187,24 @@ export function getCurrentUserRequest() {
 
         const refreshResult = await refreshSessionRequest();
 
-        if (refreshResult.status === 'ok' && refreshResult.user) {
-          return refreshResult.user;
-        }
-
         if (refreshResult.status === 'race' || refreshResult.status === 'ok') {
           const retryResponse = await fetch(`${API_BASE_URL}/api/v1/auth/me`, {
             method: 'GET',
             credentials: 'include',
           });
 
-          if (!retryResponse.ok) {
-            return null;
+          if (retryResponse.ok) {
+            const retryData = await retryResponse.json().catch(() => null);
+            return retryData?.user
+              ? { user: retryData.user, tenant: retryData?.tenant ?? null }
+              : null;
           }
 
-          const retryData = await retryResponse.json().catch(() => null);
-          return retryData?.user ?? null;
+          if (refreshResult.status === 'ok' && refreshResult.user) {
+            return { user: refreshResult.user, tenant: null };
+          }
+
+          return null;
         }
 
         return null;
@@ -215,6 +217,14 @@ export function getCurrentUserRequest() {
   }
 
   return currentUserInFlight;
+}
+
+/**
+ * Fetches the currently authenticated user from GET /api/v1/auth/me.
+ */
+export async function getCurrentUserRequest() {
+  const session = await getCurrentSessionRequest();
+  return session?.user ?? null;
 }
 
 /**
