@@ -1,8 +1,10 @@
 import { pool } from "../db.js";
+import { debug } from "../utils/functions.js";
 
 export default class TenantsModel {
-    static create = async ({ public_id, name, legal_name, slug, tax_id, owner_user_id, type }, db = pool) => {
-        const [result] = await db.execute('INSERT INTO tenants (public_id, name, legal_name, slug, tax_id, owner_user_id, type) VALUES (?, ?, ?, ?, ?, ?, ?)', [public_id, name, legal_name, slug, tax_id, owner_user_id, type]);
+    static create = async ({ public_id, name, legal_name, slug, tax_id, phone, address, currency, timezone, owner_user_id, type, taxRate }, db = pool) => {
+
+        const [result] = await db.execute('INSERT INTO tenants (public_id, name, legal_name, slug, tax_id, phone, address, currency, timezone, owner_user_id, type, tax_rate) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)', [public_id, name, legal_name, slug, tax_id, phone, address, currency, timezone, owner_user_id, type, taxRate]);
 
         return {
             id: result.insertId,
@@ -14,6 +16,30 @@ export default class TenantsModel {
             owner_user_id,
             type
         }
+    }
+
+    static getTenantFromUser = async (userId) => {
+        const [results] = await pool.execute(`
+            SELECT 
+                t.id,
+                t.public_id,
+                t.name,
+                t.slug,
+                t.type,
+                t.status,
+                t.created_at,
+                tm.status AS membership_status,
+                tm.joined_at
+            FROM tenants t
+            INNER JOIN tenant_memberships tm 
+                ON tm.tenant_id = t.id
+            WHERE tm.user_id = ?
+            AND tm.status = 'active'
+            AND t.deleted_at IS NULL
+            ORDER BY t.created_at DESC;
+            `, [userId]);
+
+        return results ?? null;
     }
 
     static findTenantByUser = async (userId) => {

@@ -53,14 +53,30 @@ export const normalizeTaxId = (value) => {
     if (!/^\d+$/.test(digits)) return null;
 
     if (digits.length === 9) {
-        return `${digits.slice(0, 3)}-${digits.slice(3, 8)}-${digits.slice(8)}`
+        return `${digits.slice(0, 3)}${digits.slice(3, 8)}${digits.slice(8)}`
     }
 
     if (digits.length === 11) {
-        return `${digits.slice(0, 3)}-${digits.slice(3, 10)}-${digits.slice(10)}`
+        return `${digits.slice(0, 3)}${digits.slice(3, 10)}${digits.slice(10)}`
     }
 
     return null
+}
+
+export const normalizePhone = (value) => {
+    if (typeof value !== 'string') return null;
+
+    const trimmed = value.trim();
+    if (!trimmed) return null;
+
+    const hasPlus = trimmed.startsWith('+');
+    const withoutPrefix = hasPlus ? trimmed.slice(1) : trimmed;
+    const cleaned = withoutPrefix.replace(/[\s().-]+/g, '');
+
+    if (!/^\d+$/.test(cleaned)) return null;
+    if (cleaned.length < 7 || cleaned.length > 15) return null;
+
+    return hasPlus ? `+${cleaned}` : cleaned;
 }
 
 export const isDuplicatedKeyErr = (err, keyName) => {
@@ -69,4 +85,9 @@ export const isDuplicatedKeyErr = (err, keyName) => {
 
     const details = err?.sqlMessage || err?.message || '';
     return details.includes(keyName)
+}
+
+export function debug(value) {
+    console.log(value)
+    return;
 }

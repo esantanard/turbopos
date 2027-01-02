@@ -43,19 +43,19 @@ export default class AuthService {
         }
 
         const roles = await TenantMembershipModel.findRolesByTenantAndUser({ tenantId: tenant.id, userId: user.id })
-        const roleSlug = roles.map((rol) => rol.slug)
-        if (!roles) {
+        if (roles.length === 0) {
             return { status: 'invalid' }
         }
+        const roleSlug = roles.map((rol) => rol.slug)
+
+        const userId = user?.id ?? null;
 
         const userData = {
             publicId: user.public_id,
             name: user.name,
             tenantId: tenant.public_id,
-            role: roleSlug[0]
+            roles: roleSlug
         }
-
-        const userId = user?.id ?? null;
 
         const token = jwt.sign(userData, config.jwtSecretKey, {
             algorithm: 'HS256',
@@ -391,17 +391,22 @@ export default class AuthService {
     static async verifyJwtToken(token) {
         try {
             const payload = jwt.verify(token, config.jwtSecretKey, {
-                algorithms: ['HS256'],
-                expiresIn: ACCESS_TOKEN_TTL
+                algorithms: ['HS256']
             });
 
             const user = await UserModel.findUserByPublicId(payload.publicId);
             if (!user) return null;
+
+            const tenantPayload = payload.tenantId;
+            if (!tenantPayload) return null;
+
             const tenant = await TenantsModel.findLastTenantByUserId(user.id);
             if (!tenant) return null;
             const activeTenant = await TenantsModel.findActiveTenantForUser({ tenantId: tenant.id, userId: user.id })
 
             const roles = await TenantMembershipModel.findRolesByTenantAndUser({ tenantId: tenant.id, userId: user.id })
+            if (roles.length === 0) return null
+
             const roleSlug = roles.map((rol) => rol.slug)
 
             const userData = {

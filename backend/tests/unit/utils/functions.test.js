@@ -5,6 +5,7 @@ import {
   hashToken,
   companySlug,
   normalizeTaxId,
+  normalizePhone,
   isDuplicatedKeyErr,
 } from '../../../src/utils/functions.js';
 
@@ -131,6 +132,34 @@ describe('Tenant and error utility functions', () => {
     it('returns null for all-digit strings whose length is neither 9 nor 11', () => {
       expect(normalizeTaxId(' 12345 ')).toBeNull();
       expect(normalizeTaxId('1234567890')).toBeNull();
+    });
+  });
+
+  describe('normalizePhone', () => {
+    it('removes spaces, hyphens, parentheses, and dots while preserving an optional leading +', () => {
+      expect(normalizePhone('+1 809-555-1234')).toBe('+18095551234');
+      expect(normalizePhone('  809-555-1234  ')).toBe('8095551234');
+      expect(normalizePhone('+1 (809) 555-0105')).toBe('+18095550105');
+      expect(normalizePhone('809.555.0105')).toBe('8095550105');
+      expect(normalizePhone('+52 55 1234 5678')).toBe('+525512345678');
+    });
+
+    it('returns null for non-strings, empty/whitespace strings, or invalid characters', () => {
+      expect(normalizePhone(null)).toBeNull();
+      expect(normalizePhone(undefined)).toBeNull();
+      expect(normalizePhone(8095551234)).toBeNull();
+      expect(normalizePhone('')).toBeNull();
+      expect(normalizePhone('   ')).toBeNull();
+      expect(normalizePhone('809-ABC-1234')).toBeNull();
+      expect(normalizePhone('809+555-1234')).toBeNull();
+      expect(normalizePhone('++1 809-555-1234')).toBeNull();
+      expect(normalizePhone('---')).toBeNull();
+      expect(normalizePhone('+')).toBeNull();
+    });
+
+    it('returns null when digit count is outside 7 to 15', () => {
+      expect(normalizePhone('123456')).toBeNull();
+      expect(normalizePhone('1234567890123456')).toBeNull();
     });
   });
 

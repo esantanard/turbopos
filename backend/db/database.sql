@@ -25,7 +25,7 @@ CREATE TABLE tenants(
     deleted_at TIMESTAMP NULL DEFAULT NULL,
     UNIQUE KEY uq_tenants_public_id (public_id),
     UNIQUE KEY uq_tenants_slug (slug),
-    KEY idx_tenants_tax_id (tax_id),
+    UNIQUE KEY uq_tenants_tax_id (tax_id),
     KEY idx_tenants_status (status),
     KEY idx_tenants_type (type),
     KEY idx_tenants_owner (owner_user_id),
@@ -59,11 +59,11 @@ ALTER TABLE tenants
     ON DELETE SET NULL;
 
 INSERT INTO tenants (public_id, name, legal_name, slug, tax_id, phone, address, logo_url, currency, tax_rate, plan, status, type, trial_ends_at) VALUES
-    (UUID(), 'Colmado La Esquina', 'Colmado La Esquina SRL', 'colmado-la-esquina', '131-12345-1', '809-555-0101', 'Av. Winston Churchill 45, Santo Domingo', NULL, 'DOP', 18.00, 'pro', 'active', 'business', NULL),
-    (UUID(), 'Farmacia Salud Total', 'Farmacia Salud Total EIRL', 'farmacia-salud-total', '131-23456-2', '809-555-0102', 'Calle El Conde 112, Zona Colonial, Santo Domingo', NULL, 'DOP', 18.00, 'enterprise', 'active', 'business', NULL),
-    (UUID(), 'Cafetería Aroma del Valle', 'Cafetería Aroma del Valle SRL', 'cafeteria-aroma-del-valle', '131-34567-3', '829-555-0103', 'Av. Juan Pablo Duarte 88, Santiago', NULL, 'DOP', 18.00, 'starter', 'trial', 'business', DATE_ADD(CURRENT_TIMESTAMP, INTERVAL 14 DAY)),
-    (UUID(), 'Ferretería El Constructor', 'Ferretería El Constructor SRL', 'ferreteria-el-constructor', '131-45678-4', '849-555-0104', 'Autopista San Isidro Km 8, Santo Domingo Este', NULL, 'DOP', 0.00, 'free', 'active', 'business', NULL),
-    (UUID(), 'Minimarket Costa Norte', 'Minimarket Costa Norte EIRL', 'minimarket-costa-norte', '131-56789-5', '809-555-0105', 'Av. Gregorio Luperón 23, Puerto Plata', NULL, 'DOP', 18.00, 'starter', 'suspended', 'business', NULL);
+    (UUID(), 'Colmado La Esquina', 'Colmado La Esquina SRL', 'colmado-la-esquina', '131123451', '8095550101', 'Av. Winston Churchill 45, Santo Domingo', NULL, 'DOP', 18.00, 'pro', 'active', 'business', NULL),
+    (UUID(), 'Farmacia Salud Total', 'Farmacia Salud Total EIRL', 'farmacia-salud-total', '131234562', '8095550102', 'Calle El Conde 112, Zona Colonial, Santo Domingo', NULL, 'DOP', 18.00, 'enterprise', 'active', 'business', NULL),
+    (UUID(), 'Cafetería Aroma del Valle', 'Cafetería Aroma del Valle SRL', 'cafeteria-aroma-del-valle', '131345673', '8295550103', 'Av. Juan Pablo Duarte 88, Santiago', NULL, 'DOP', 18.00, 'starter', 'trial', 'business', DATE_ADD(CURRENT_TIMESTAMP, INTERVAL 14 DAY)),
+    (UUID(), 'Ferretería El Constructor', 'Ferretería El Constructor SRL', 'ferreteria-el-constructor', '131456784', '8495550104', 'Autopista San Isidro Km 8, Santo Domingo Este', NULL, 'DOP', 0.00, 'free', 'active', 'business', NULL),
+    (UUID(), 'Minimarket Costa Norte', 'Minimarket Costa Norte EIRL', 'minimarket-costa-norte', '131567895', '8095550105', 'Av. Gregorio Luperón 23, Puerto Plata', NULL, 'DOP', 18.00, 'starter', 'suspended', 'business', NULL);
 
 INSERT INTO users (public_id, name, email, password, last_tenant_id) VALUES
     (UUID(), 'Juan Pérez', 'juan.perez@example.com', 'hash_de_password', 1),
