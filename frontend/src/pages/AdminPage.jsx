@@ -21,6 +21,7 @@ import {
   slugifyTenant,
 } from '../data/adminData.js';
 import { useAuth } from '../hooks/useAuth.js';
+import { createTenantRequest } from '../services/tenants.service.js';
 
 const ALL_NAV_ITEMS = [
   {
@@ -202,26 +203,39 @@ export default function AdminPage() {
   );
 
   const handleCreateTenant = useCallback(
-    (payload) => {
-      const baseSlug = slugifyTenant(payload.name);
-      const uniqueSlug = tenants.some((t) => t.slug === baseSlug)
-        ? `${baseSlug}-${Date.now().toString().slice(-3)}`
-        : baseSlug;
+    async (payload) => {
+      const data = await createTenantRequest(payload);
+      const created = data?.tenant ?? {};
+      const resolvedSlug = created.slug || slugifyTenant(created.name || payload.name);
+      const resolvedId = created.publicId || resolvedSlug;
       const newTenant = {
-        id: uniqueSlug,
-        slug: uniqueSlug,
-        ...payload,
+        id: resolvedId,
+        ...(created.publicId ? { publicId: created.publicId } : {}),
+        slug: resolvedSlug,
+        type: created.type || payload.type,
+        name: created.name || payload.name,
+        legalName: payload.legalName,
+        taxId: payload.taxId,
+        phone: payload.phone,
+        address: payload.address,
+        currency: payload.currency,
+        timezone: payload.timezone,
+        taxRate: Number(payload.taxRate).toFixed(2),
         folioPrefix: '#T-',
         openingFund: '1500.00',
         plan: 'starter',
-        status: 'active',
+        status: created.status || 'active',
       };
-      setTenants((prev) => [...prev, newTenant]);
+      setTenants((prev) => {
+        const idx = prev.findIndex((t) => t.id === newTenant.id || t.slug === newTenant.slug);
+        if (idx === -1) return [...prev, newTenant];
+        return prev.map((t, i) => (i === idx ? newTenant : t));
+      });
       setActiveTenantId(newTenant.id);
       setDrawer(null);
-      showToast(`Empresa "${payload.name}" creada y seleccionada.`);
+      showToast(data?.message || `Empresa "${newTenant.name}" creada y seleccionada.`);
     },
-    [tenants, showToast],
+    [showToast],
   );
 
   const handleSaveTenant = useCallback(
